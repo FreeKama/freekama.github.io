@@ -464,7 +464,7 @@ body{font-size:16px}.shell{grid-template-columns:256px minmax(0,1fr)}
 
 <div class="shell">
   <nav class="nav" id="nav" aria-label="Menu">
-    <a class="logo" href="#accueil"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#1c2737"/><circle cx="256" cy="256" r="184" fill="#ffc53d"/><path d="M192 154V358M196 284L322 164M244 246L326 358" fill="none" stroke="#2a1d00" stroke-width="46"/><path d="M256 158H330V232" fill="none" stroke="#2a1d00" stroke-width="40"/></svg><span>Free<b>Kama</b><span class="ver">v4.3.2</span></span></a>
+    <a class="logo" href="#accueil"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#1c2737"/><circle cx="256" cy="256" r="184" fill="#ffc53d"/><path d="M192 154V358M196 284L322 164M244 246L326 358" fill="none" stroke="#2a1d00" stroke-width="46"/><path d="M256 158H330V232" fill="none" stroke="#2a1d00" stroke-width="40"/></svg><span>Free<b>Kama</b><span class="ver">v4.3.3</span></span></a>
     <label class="srvbox">Serveur<select class="srvsel" id="srvnav" aria-label="Serveur de jeu"></select></label>
     <div class="links">
       <a href="#accueil" data-r="accueil"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Accueil</a>
@@ -3326,46 +3326,83 @@ async function chMots(img, z, f, lo, hi) {
 const chLignes = mots => { const l = []; for (const m of [...mots].sort((a, b) => a.y0 + a.y1 - b.y0 - b.y1)) { const c = (m.y0 + m.y1) / 2, g = l.find(g => Math.abs(g.c - c) < Math.max(5, (g.h + m.y1 - m.y0) * .3)); if (g) { g.m.push(m); g.h = Math.max(g.h, m.y1 - m.y0); } else l.push({ c, h: m.y1 - m.y0, m: [m] }); } for (const g of l) { g.m.sort((a, b) => a.x0 - b.x0); g.t = g.m.map(m => m.t).join(" "); } return l.sort((a, b) => a.c - b.c); };
 const chDep = t => { const m = t.replace(/[–—−~]/g, "-").replace(/[Oo](?=[,\]])/g, "0").match(/d.{0,2}part\D*?(-?)\s*(\d{1,3})\s*[,.;]\s*(-?)\s*(\d{1,3})/i); return m && [+(m[1] + m[2]), +(m[3] + m[4])]; };
 /* cherche la fenêtre par bandes verticales : elle est presque toujours collée à un bord */
-async function chChercher(img) {
+/* à chaque nouvel essai, un autre contraste : le décor clair derrière la fenêtre gêne parfois le premier */
+const CH_CON = [[110, 215], [160, 245], [80, 190]];
+async function chChercher(img, essai = 0) { const [lo, hi] = CH_CON[essai % CH_CON.length];
   const W = img.width, H = img.height, n = Math.max(1, Math.round(W / 480 * 1080 / Math.max(H, 700))), l = W / n, ordre = [...Array(n).keys()].sort((a, b) => Math.min(a, n - 1 - a) - Math.min(b, n - 1 - b) || b - a), f = Math.max(1, Math.min(3, 2160 / H));
   for (const i of ordre) {
     const z = { x0: Math.max(0, Math.round(i * l - l * .3)), x1: Math.min(W, Math.round((i + 1) * l + l * .3)), y0: 0, y1: H };
-    for (const g of chLignes(await chMots(img, z, f, 110, 215))) { const k = g.m.findIndex(m => /^\W*d.{0,2}part/i.test(m.t)); if (k < 0) continue; const m = g.m[k], h = Math.max(9, m.y1 - m.y0); return { x0: Math.max(0, m.x0 - h * 3.4), x1: Math.min(W, m.x0 + h * 24), y0: Math.max(0, m.y0 - h * 5), y1: Math.min(H, m.y1 + h * 22), h }; }
+    for (const g of chLignes(await chMots(img, z, f, lo, hi))) { const k = g.m.findIndex(m => /^.{0,2}d.{0,2}part.{0,2}$/i.test(m.t.replace(/\[.*$/, ""))); if (k < 0) continue; const m = g.m[k], h = Math.max(9, m.y1 - m.y0); return { x0: Math.max(0, m.x0 - h * 3.4), x1: Math.min(W, m.x0 + h * 24), y0: Math.max(0, m.y0 - h * 5), y1: Math.min(H, m.y1 + h * 22), h }; }
   }
   return null;
 }
 /* sens d'une flèche : la tache claire juste avant le texte. La pointe est du côté où elle est la plus large. */
 function chFleche(img, m) {
-  const h = m.y1 - m.y0, c = (m.y0 + m.y1) / 2, x0 = Math.max(0, Math.round(m.x0 - h * 2.6)), x1 = Math.round(m.x0 - h * .15), y0 = Math.max(0, Math.round(c - h * .95)), y1 = Math.min(img.height, Math.round(c + h * .95)), w = x1 - x0, H = y1 - y0; if (w < 5 || H < 5) return "";
-  const v = new Float32Array(w * H); let mx = 0, moy = 0; for (let y = 0; y < H; y++) for (let x = 0; x < w; x++) { const i = ((y + y0) * img.width + x + x0) * 4, q = Math.min(img.data[i], img.data[i + 1], img.data[i + 2]); v[y * w + x] = q; mx = Math.max(mx, q); moy += q; }
+  const h = m.y1 - m.y0, c = (m.y0 + m.y1) / 2, x0 = Math.max(0, Math.round(m.x0 - h * 2.6)), x1 = Math.round(m.x0 - h * .15), y0 = Math.max(0, Math.round(c - h * .95)), y1 = Math.min(img.height, Math.round(c + h * .95)), w0 = x1 - x0, H0 = y1 - y0, u = h < 26 ? 3 : 1, w = w0 * u, H = H0 * u; if (w0 < 5 || H0 < 5) return "";
+  /* une petite flèche est agrandie avant d'être mesurée */
+  const lum = (x, y) => { const i = ((Math.min(H0 - 1, Math.max(0, y)) + y0) * img.width + Math.min(w0 - 1, Math.max(0, x)) + x0) * 4; return Math.min(img.data[i], img.data[i + 1], img.data[i + 2]); };
+  const v = new Float32Array(w * H); let mx = 0, moy = 0; for (let y = 0; y < H; y++) for (let x = 0; x < w; x++) { const X = (x + .5) / u - .5, Y = (y + .5) / u - .5, a = Math.floor(X), b = Math.floor(Y), p = X - a, r = Y - b, q = (lum(a, b) * (1 - p) + lum(a + 1, b) * p) * (1 - r) + (lum(a, b + 1) * (1 - p) + lum(a + 1, b + 1) * p) * r; v[y * w + x] = q; mx = Math.max(mx, q); moy += q; }
   moy /= w * H; if (mx - moy < 45) return ""; const s = moy + (mx - moy) * .55, vu = new Uint8Array(w * H); let best = null;
   for (let i = 0; i < w * H; i++) { if (vu[i] || v[i] < s) continue; const p = [i], q = []; vu[i] = 1; while (p.length) { const a = p.pop(); q.push(a); const x = a % w, y = (a - x) / w; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy, b = Y * w + X; if (X >= 0 && Y >= 0 && X < w && Y < H && !vu[b] && v[b] >= s) { vu[b] = 1; p.push(b); } } } if (!best || q.length > best.length) best = q; }
-  if (!best || best.length < h * h * .08) return ""; const X = best.map(a => a % w), Y = best.map(a => Math.floor(a / w)), a = Math.min(...X), b = Math.max(...X), d = Math.min(...Y), e = Math.max(...Y), lw = b - a + 1, lh = e - d + 1;
-  if (Math.max(lw, lh) / Math.min(lw, lh) < 1.12) return "";
-  const horiz = lw > lh, P = horiz ? X : Y, O = horiz ? Y : X, p0 = horiz ? a : d, L = horiz ? lw : lh, etendue = (u, z) => { let i = 1e9, k = -1; P.forEach((p, j) => { const t = (p - p0 + .5) / L; if (t >= u && t < z) { i = Math.min(i, O[j]); k = Math.max(k, O[j]); } }); return k < 0 ? 0 : k - i + 1; }, A = etendue(0, .45), Z = etendue(.55, 1); if (A === Z) return "";
+  if (!best || best.length < h * h * u * u * .08) return ""; const X = best.map(a => a % w), Y = best.map(a => Math.floor(a / w)), a = Math.min(...X), b = Math.max(...X), d = Math.min(...Y), e = Math.max(...Y), lw = b - a + 1, lh = e - d + 1;
+  /* une flèche est symétrique autour de son axe, et seulement de lui : la forme compte, pas les proportions (Dofus Unity a des flèches presque carrées) */
+  const plein = new Set(best), miroir = f => best.filter(i => { const x = i % w, y = (i - x) / w; return plein.has(f(x, y)); }).length / best.length, sv = miroir((x, y) => y * w + a + b - x), sh = miroir((x, y) => (d + e - y) * w + x);
+  if (Math.max(sv, sh) < .72 || Math.abs(sv - sh) < .05) return "";
+  const horiz = sh > sv, P = horiz ? X : Y, O = horiz ? Y : X, p0 = horiz ? a : d, L = horiz ? lw : lh, etendue = (u, z) => { let i = 1e9, k = -1; P.forEach((p, j) => { const t = (p - p0 + .5) / L; if (t >= u && t < z) { i = Math.min(i, O[j]); k = Math.max(k, O[j]); } }); return k < 0 ? 0 : k - i + 1; }, A = etendue(0, .45), Z = etendue(.55, 1); if (A === Z) return "";
   return horiz ? (Z > A ? "d" : "g") : (Z > A ? "b" : "h");
 }
+/* couleur d'une ligne : dans Dofus Unity, la zone sous « Départ » est en jaune et les indices sont en blanc */
+function chJaune(img, m) { let n = 0, j = 0, mx = 0; const px = []; for (let y = Math.max(0, Math.round(m.y0)); y < Math.min(img.height, m.y1); y++) for (let x = Math.max(0, Math.round(m.x0)); x < Math.min(img.width, m.x1); x++) { const i = (y * img.width + x) * 4, r = img.data[i], g = img.data[i + 1], b = img.data[i + 2]; mx = Math.max(mx, g); px.push([r, g, b]); } for (const [r, g, b] of px) if (g > mx * .8) { n++; if (Math.min(r, g) - b > 45) j++; } return n > 0 && j / n > .6; }
+/* les mots du nom seulement : on coupe au grand espace, avant « EN COURS » et le repère */
+function chNomSeul(m, h) { const k = m.findIndex((x, i) => i && x.x0 - m[i - 1].x1 > h * 1.3), l = k > 0 ? m.slice(0, k) : m, q = l.findIndex((x, i) => i && (/^en$/i.test(x.t) && /^cour/i.test(l[i + 1]?.t || "") || /^(encours|valid[ée]e?)$/i.test(x.t))); return q > 0 ? l.slice(0, q) : l; }
+/* lettres que la lecture confond : on compare les noms une fois ramenées à la même forme */
+const chPlat = t => norm(t).replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim().replace(/rn/g, "m").replace(/[l1|]/g, "i").replace(/0/g, "o").replace(/vv/g, "w");
 /* nom d'indice le plus proche ; le drapeau à droite laisse parfois un caractère parasite */
 function chIndice(t) {
-  const mots = norm(t).replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim().split(" "); let best = null;
+  const mots = chPlat(t).split(" "); let best = null;
   const lev = (a, b) => { let p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c.push(Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))); p = c; } return p[b.length]; };
-  if (/ph?or?r?eur/.test(mots.join(" "))) return { i: PHO, s: 1 };
+  if (/ph?or?r?eu[ri]/.test(mots.join(" "))) return { i: PHO, s: 1 };
   for (let a = 0; a <= Math.min(2, mots.length - 1); a++) for (let z = mots.length; z > a && z >= mots.length - 3; z--) { const q = mots.slice(a, z).join(" "); if (q.length < 3) continue; CH.cles.forEach((k, i) => { if (Math.abs(k.length - q.length) > Math.max(1, k.length * .3)) return; const s = 1 - lev(q, k) / Math.max(q.length, k.length) - (a + mots.length - z) * .004; if (!best || s > best.s) best = { i, s }; }); }
   return best && best.s >= .74 ? best : null;
 }
+/* les signes moins de « [x,y] », cherchés dans l'image : un trait plat à mi-hauteur, avant ou après la virgule */
+function chMoins(img, g, h) {
+  const x0 = Math.round(g.m[0].x0), x1 = Math.min(img.width, Math.round(g.m[g.m.length - 1].x1 + h * .3)), y0 = Math.max(0, Math.round(g.c - h * .7)), y1 = Math.min(img.height, Math.round(g.c + h * .8)), u = h < 30 ? 3 : 1, w = (x1 - x0) * u, H = (y1 - y0) * u, c = document.createElement("canvas"); c.width = w; c.height = H;
+  const x = c.getContext("2d", { willReadFrequently: true }), s = document.createElement("canvas"); s.width = x1 - x0; s.height = y1 - y0; s.getContext("2d").putImageData(new ImageData(img.data, img.width, img.height), -x0, -y0); x.imageSmoothingQuality = "high"; x.drawImage(s, 0, 0, w, H);
+  const d = x.getImageData(0, 0, w, H).data, v = new Uint8Array(w * H); for (let i = 0; i < w * H; i++) v[i] = Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) > 150 ? 1 : 0;
+  const T = []; for (let i = 0; i < w * H; i++) { if (v[i] !== 1) continue; const p = [i], b = { x0: w, x1: 0, y0: H, y1: 0, n: 0 }; v[i] = 2; while (p.length) { const a = p.pop(), X = a % w, Y = (a - X) / w; b.n++; b.x0 = Math.min(b.x0, X); b.x1 = Math.max(b.x1, X); b.y0 = Math.min(b.y0, Y); b.y1 = Math.max(b.y1, Y); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const A = X + dx, B = Y + dy, k = B * w + A; if (A >= 0 && B >= 0 && A < w && B < H && v[k] === 1) { v[k] = 2; p.push(k); } } } T.push({ ...b, w: b.x1 - b.x0 + 1, h: b.y1 - b.y0 + 1 }); }
+  T.sort((a, b) => a.x0 - b.x0); const z = h * u, gr = T.filter(b => b.h > z * .4); if (gr.length < 3) return [false, false]; const bas = gr.map(b => b.y1).sort((a, b) => a - b)[gr.length >> 1], haut = gr.map(b => b.y0).sort((a, b) => a - b)[gr.length >> 1], m = (haut + bas) / 2, hc = bas - haut;
+  const tr = T.filter(b => b.w > b.h * 1.3 && b.w > hc * .15 && b.w < hc * .8 && b.h < hc * .35 && Math.abs((b.y0 + b.y1) / 2 - m) < hc * .28 && b.n > b.w * b.h * .6), vi = T.filter(b => b.h < hc * .7 && b.w < hc * .5 && b.y0 > haut + hc * .5 && b.y1 > bas - hc * .15).pop();
+  if (!vi) return [false, false]; const cro = gr.filter(b => b.x1 < vi.x0 && b.h > hc * 1.12).pop();
+  return [tr.some(b => b.x0 > (cro ? cro.x0 : vi.x0 - hc * 4) && b.x1 < vi.x0), tr.some(b => b.x0 > vi.x0)];
+}
+/* la position de départ décide de tout : elle est relue en plus grand, seule sur sa ligne.
+   Un signe moins se perd facilement et ne s'invente presque jamais : s'il est vu une fois, il compte */
+let chDepVu = { t: "" };
+async function chDepSur(img, z, g, dep) {
+  const cle = g.t + "|" + Math.round(z.x0); if (chDepVu.t === cle) return chDepVu.d;
+  const b = { x0: Math.max(0, g.m[0].x0 - z.h), x1: Math.min(img.width, g.m[g.m.length - 1].x1 + z.h), y0: Math.max(0, g.c - z.h * 1.1), y1: Math.min(img.height, g.c + z.h * 1.1) }, l = [dep, dep], f = Math.min(8, 60 / z.h);
+  for (const [u, lo, hi] of [[1, 90, 200], [.75, 60, 170], [1.3, 130, 235]]) for (const x of chLignes(await chMots(img, b, f * u, lo, hi))) { const d = chDep(x.t); if (d) l.push(d); }
+  const n = new Map(); for (const d of l) { const k = d.map(Math.abs).join(); n.set(k, (n.get(k) || 0) + 1); } const k = [...n].sort((a, b) => b[1] - a[1])[0][0], m = l.filter(d => d.map(Math.abs).join() === k);
+  const mo = chMoins(img, g, z.h), d = [0, 1].map(i => (mo[i] || m.some(d => d[i] < 0) ? -1 : 1) * Math.abs(m[0][i]) || 0); chDepVu = { t: cle, d }; return d;
+}
 async function chLire(img, z) {
-  CH.cles ||= CH.n.map(n => norm(n).replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim()); const f = Math.max(1, Math.min(5, 34 / z.h)); let dernier = null;
+  CH.cles ||= CH.n.map(chPlat); const f = Math.max(1, Math.min(5, 42 / z.h)); let dernier = null, sur = null;
   for (const [lo, hi] of [[120, 215], [95, 180], [150, 240]]) {
-    const L = chLignes(await chMots(img, z, f, lo, hi)), k = L.findIndex(g => chDep(g.t)); if (k < 0) continue; const dep = chDep(L[k].t), gauche = L[k].m.find(m => /d.{0,2}part/i.test(m.t)).x0, et = L.slice(0, k).map(g => g.t.match(/(\d)\s*\/\s*(\d)/)).find(Boolean), r = { dep, etape: et ? et[1] + "/" + et[2] : "", l: [], combat: false, flou: 0 };
+    const L = chLignes(await chMots(img, z, f, lo, hi)), k = L.findIndex(g => chDep(g.t)); if (k < 0) continue; const dep = sur ||= await chDepSur(img, z, L[k], chDep(L[k].t)), mg = L[k].m.find(m => /d.{0,2}part/i.test(m.t)), gauche = mg.x0 + (mg.x1 - mg.x0) * Math.max(0, mg.t.search(/d.{0,2}part/i)) / mg.t.length, et = L.slice(0, k).map(g => g.t.match(/(\d)\s*\/\s*(\d)/)).find(Boolean), r = { dep, etape: et ? et[1] + "/" + et[2] : "", l: [], combat: false, flou: 0 };
     for (const g of L.slice(k + 1)) {
-      const t = g.t; if (/essai|restant/i.test(t)) break; if (/comba/i.test(t)) { r.combat = true; continue; }
-      const m = g.m.filter(m => m.x0 > gauche - z.h * .8), txt = m.map(m => m.t).join(" "); if (norm(txt).replace(/[^a-z]/g, "").length < 3) continue; const i = chIndice(txt), xt = (m.find(m => norm(m.t).replace(/[^a-z]/g, "").length > 1) || m[0]).x0, b = { y0: g.c - z.h / 2, y1: g.c + z.h / 2 };
+      const t = g.t; if (/essai|restant|valider/i.test(t)) break; if (/comba/i.test(t)) { r.combat = true; continue; }
+      const m = chNomSeul(g.m.filter(m => m.x0 > gauche - z.h * .8), z.h), txt = m.map(m => m.t).join(" "); if (norm(txt).replace(/[^a-z]/g, "").length < 3) continue; const i = chIndice(txt), xt = (m.find(m => norm(m.t).replace(/[^a-z]/g, "").length > 1) || m[0]).x0, b = { y0: g.c - z.h / 2, y1: g.c + z.h / 2 };
+      if (!r.l.length && !r.zone && (i ? m.some(m => chJaune(img, m)) && !chFleche(img, { ...b, x0: gauche }) : /[(]/.test(g.t) || m.some(m => chJaune(img, m)))) { r.zone = txt; continue; }
       /* la flèche est juste avant le nom ; si la lecture a collé la flèche au nom, on part du bord de « Départ » */
-      const dir = chFleche(img, { ...b, x0: xt }) || chFleche(img, { ...b, x0: gauche }); if (!i) { r.flou++; r.l.push({ i: null, t: txt, dir }); continue; }
-      r.l.push({ i: i.i, t: txt, dir });
+      const dir = chFleche(img, { ...b, x0: gauche }) || chFleche(img, { ...b, x0: xt }); /* nom trop long, écrit sur deux lignes */
+      const pr = r.l[r.l.length - 1]; if (!dir && pr && g.c - pr.y < z.h * 1.4) { const j = chIndice(pr.t + " " + txt); if (j) { if (pr.i === null) r.flou--; pr.i = j.i; pr.t += " " + txt; } continue; }
+      /* une ligne sautée par la lecture : mieux vaut le dire que d'envoyer au mauvais endroit */
+      if (g.c - (pr ? pr.y : L[k].c) > z.h * (pr ? 2.8 : 4.4)) { r.flou++; r.l.push({ i: null, t: "ligne illisible", dir: "", y: g.c - z.h * 1.84 }); }
+      if (!i) r.flou++; r.l.push({ i: i ? i.i : null, t: txt, dir, y: g.c });
     }
     while (r.l.length && r.l[r.l.length - 1].i === null && r.l.length > 1 && !r.l[r.l.length - 1].dir) r.l.pop();
-    if (!dernier || r.flou < dernier.flou || r.l.length > dernier.l.length) dernier = r; if (r.l.length && !r.l.some(x => x.i === null)) break;
+    if (!dernier || r.flou < dernier.flou || (r.flou === dernier.flou && r.l.length > dernier.l.length)) dernier = r; if (r.l.length && !r.l.some(x => x.i === null)) break;
   }
   return dernier;
 }
@@ -3396,8 +3433,10 @@ function chSuivre(r, pho) {
   }
   return { pts };
 }
-const chL = { actif: false, zone: null, sig: null, lu: null, sol: null, pho: { pos: {}, dir: {} }, dit: "", occ: false, rate: 0, minu: null, mini: null, copie: "", derniere: "" };
+const chL = { actif: false, zone: null, sig: null, lu: null, sol: null, essai: 0, pho: { pos: {}, dir: {} }, dit: "", occ: false, rate: 0, minu: null, mini: null, copie: "", derniere: "" };
 let chDraw = () => {};
+/* image lue, à envoyer quand la lecture se trompe */
+async function chPhoto() { try { const img = await chImage(), z = chL.zone || { x0: 0, y0: 0, x1: img.width, y1: img.height }, c = el("canvas", { width: Math.round(z.x1 - z.x0), height: Math.round(z.y1 - z.y0) }); c.getContext("2d").drawImage(toCanvas(img), -Math.round(z.x0), -Math.round(z.y0)); const a = el("a", { href: c.toDataURL("image/png"), download: "freekama-chasse.png" }); a.click(); } catch (e) { chDire("Image impossible : " + e.message); } }
 /* un minuteur dans un fil à part : le navigateur ralentit ceux d'une page cachée derrière le jeu */
 function chTic(ms, f) { try { const w = new Worker(URL.createObjectURL(new Blob([`setInterval(()=>postMessage(0),${ms})`], { type: "text/javascript" }))); w.onmessage = f; return () => w.terminate(); } catch { const i = setInterval(f, ms); return () => clearInterval(i); } }
 async function chImage() {
@@ -3410,7 +3449,7 @@ const chEcart = (a, b) => { if (!a || a.length !== b.length) return 1e9; let s =
 async function chTour(force) {
   if (!chL.actif || chL.occ || !stream) return; chL.occ = true;
   try {
-    const img = await chImage(); if (!chL.zone) { if (!force && chL.rate && chL.rate++ % 4) return; chDire("Je cherche la fenêtre « Chasse au trésor »…"); chL.zone = await chChercher(img); chL.sig = null; if (!chL.zone) { chL.rate = Math.max(1, chL.rate); chDire("Fenêtre de chasse introuvable. Lance une chasse et laisse sa fenêtre visible et dépliée."); return; } chL.rate = 0; }
+    const img = await chImage(); if (!chL.zone) { if (!force && chL.rate > CH_CON.length && chL.rate++ % 4) return; chDire("Je cherche la fenêtre « Chasse au trésor »…"); chL.zone = await chChercher(img, chL.essai++); chL.sig = null; if (!chL.zone) { if (chL.rate <= CH_CON.length) chL.rate++; if (chL.rate >= CH_CON.length) chDire("Fenêtre de chasse introuvable. Lance une chasse et laisse sa fenêtre visible et dépliée."); return; } chL.rate = 0; }
     const s = chSig(img, chL.zone); if (!force && chEcart(chL.sig, s) < 5) return;
     const r = await chLire(img, chL.zone); if (!r) { chL.rate++; if (chL.rate > 2) { chL.zone = null; chL.rate = 0; } return; }
     chL.sig = s; chL.rate = 0; const avant = chL.lu; chL.lu = r;
@@ -3435,7 +3474,7 @@ async function chCopier(nav = navigator) { if (!chL.but) return; const t = `/tra
 addEventListener("focus", () => { if (chL.actif && chL.copie === "attente") chCopier(); });
 async function chDemarrer() {
   if (!stream) await startShare(); if (!stream) { chDire(lStatus); return; }
-  Object.assign(chL, { actif: true, zone: null, sig: null, lu: null, sol: null, but: null, derniere: "", rate: 0, pho: { pos: {}, dir: {} } }); chDire("Préparation du lecteur (quelques secondes la première fois)…");
+  Object.assign(chL, { actif: true, zone: null, sig: null, lu: null, sol: null, but: null, derniere: "", rate: 0, essai: 0, pho: { pos: {}, dir: {} } }); chDire("Préparation du lecteur (quelques secondes la première fois)…");
   stream.getVideoTracks()[0].addEventListener("ended", () => chArreter());
   try { await chOcr(); } catch { chL.actif = false; chDire("Le lecteur n'a pas pu être chargé. Vérifie ta connexion et recommence."); return; }
   chL.stop = chTic(700, () => chTour()); chTour(true);
@@ -3511,7 +3550,7 @@ async function chasseView() {
       if (chL.titre) c.push(el("div", { className: "chbut" }, el("div", {}, el("b", { textContent: chL.titre }), chL.but ? coord(...chL.but) : "", chL.copie === "fait" ? el("span", { className: "sub", textContent: "Le /travel est copié." }) : chL.copie === "attente" ? el("span", { className: "sub", textContent: "Il sera copié dès que tu reviens sur cette fenêtre." }) : "")));
       const a = chAide(t => el(t)); if (a.length) { for (const b of a) b.className = "ouz"; c.push(el("div", {}, el("p", { className: "sub", textContent: chL.sol.motif === "pho" && chL.sol.dir ? "Phorreur trouvé ? Clique sur le nombre de cartes parcourues." : "Clique sur la flèche affichée en jeu." }), el("div", { className: "oupuces" }, ...a))); }
       if (chL.lu) c.push(el("ol", { className: "chhi" }, ...chL.lu.l.map((g, n) => { const p = chL.sol?.pts[n + 1]; return el("li", {}, `${DIRS[p?.dir || g.dir]?.[0] || "?"} ${g.i === null ? "« " + g.t + " »" : chNom(g.i)} `, p ? coord(p.x, p.y) : ""); })));
-      c.push(el("p", { className: "sub", role: "status", textContent: chL.dit }), el("div", { className: "oupuces" }, window.documentPictureInPicture && !chL.mini ? bouton("Mini fenêtre au-dessus du jeu", chMini, "arb") : "", bouton("Relire", () => { chL.zone = null; chTour(true); }), bouton("Arrêter", chArreter)));
+      c.push(el("p", { className: "sub", role: "status", textContent: chL.dit }), el("div", { className: "oupuces" }, window.documentPictureInPicture && !chL.mini ? bouton("Mini fenêtre au-dessus du jeu", chMini, "arb") : "", bouton("Relire", () => { chL.zone = null; chTour(true); }), bouton("Enregistrer l'image lue", chPhoto), bouton("Arrêter", chArreter)));
     }
     lect.replaceChildren(el("h2", { textContent: "Version rapide : lecture d'écran" }), ...c); carte.dessine(); const k = String(chL.but); if (chL.actif && chL.but && k !== but0) { but0 = k; cadrer(); }
   };
