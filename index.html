@@ -465,11 +465,12 @@ h2.frt{margin:26px 0 12px}.frh{display:flex;justify-content:space-between;align-
 .frx{display:flex;justify-content:space-between;margin-top:6px}.frdit{margin:10px 0 0}
 .frp{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}.frp li{display:grid;grid-template-columns:minmax(110px,210px) 1fr 56px;gap:12px;align-items:center}.frp b{text-align:right}.fr1{height:10px}.fr1 i{display:block;height:100%;background:#ffc53d;border-radius:0 4px 4px 0}
 .oupuces .coord{align-self:center}
+.nivb{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}.nivb[hidden],.nivb [hidden]{display:none}.crtf .nivb .lab{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:14px}.nivb .qty{width:76px}.nivb p{margin:0;flex-basis:100%}
 </style>
 
 <div class="shell">
   <nav class="nav" id="nav" aria-label="Menu">
-    <a class="logo" href="#accueil"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#1c2737"/><circle cx="256" cy="256" r="184" fill="#ffc53d"/><path d="M192 154V358M196 284L322 164M244 246L326 358" fill="none" stroke="#2a1d00" stroke-width="46"/><path d="M256 158H330V232" fill="none" stroke="#2a1d00" stroke-width="40"/></svg><span>Free<b>Kama</b><span class="ver">v4.5.1</span></span></a>
+    <a class="logo" href="#accueil"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#1c2737"/><circle cx="256" cy="256" r="184" fill="#ffc53d"/><path d="M192 154V358M196 284L322 164M244 246L326 358" fill="none" stroke="#2a1d00" stroke-width="46"/><path d="M256 158H330V232" fill="none" stroke="#2a1d00" stroke-width="40"/></svg><span>Free<b>Kama</b><span class="ver">v4.6</span></span></a>
     <label class="srvbox">Serveur<select class="srvsel" id="srvnav" aria-label="Serveur de jeu"></select></label>
     <div class="links">
       <a href="#accueil" data-r="accueil"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Accueil</a>
@@ -3173,7 +3174,7 @@ let RC = null, rcLoad = null;
 const loadRc = () => rcLoad ||= fetch("recoltes.json").then(r => { if (!r.ok) throw new Error("recoltes.json"); return r.json(); }).then(d => { RC = d; RC.pos = new Map(); for (const c of d.c) { const k = c[0] + "," + c[1]; RC.pos.has(k) ? RC.pos.get(k).push(c) : RC.pos.set(k, [c]); }
   RC.zt = new Map(); const note = c => { for (let i = 3; i < c.length; i += 2) { const k = c[i] + "/" + c[2]; RC.zt.set(k, (RC.zt.get(k) || 0) + c[i + 1]); } }; d.c.forEach(note); d.o.forEach(c => note(c.slice(1))); }).catch(e => { rcLoad = null; throw e; });
 const CTEINTES = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"];   // une couleur par ressource choisie, sinon une par métier
-const carteS = { job: -1, sel: new Map(), txt: "", max: 200, moi: false, zaap: false, dj: false };
+const carteS = { job: -1, sel: new Map(), txt: "", haut: false, zaap: false, dj: false };
 const RCJ = ["Paysan", "Bûcheron", "Mineur", "Alchimiste", "Pêcheur"], rcJob = id => { const n = RC.j[RC.r[id][0]]; return n === "Base" ? 3 : RCJ.indexOf(n); };   // l'eau, sans métier, est rangée avec l'alchimie
 function rcChoisir(id, oui) { const s = carteS.sel; if (!oui) s.delete(id); else if (!s.has(id)) { const pris = new Set(s.values()); s.set(id, CTEINTES.findIndex((_, i) => !pris.has(i))); } if (s.size <= 8) for (const [k, v] of s) if (v < 0) { const pris = new Set(s.values()); s.set(k, CTEINTES.findIndex((_, i) => !pris.has(i))); } }
 
@@ -3190,7 +3191,9 @@ async function carteView(suite) {
   if (suite) history.replaceState(null, "", "#carte");
 
   const nomR = id => items.get(id)?.name || "Ressource " + id, tous = Object.keys(RC.r).map(Number).sort((a, b) => RC.r[a][0] - RC.r[b][0] || RC.r[a][1] - RC.r[b][1] || nomR(a).localeCompare(nomR(b), "fr"));
-  const nivMoi = j => prefs.metiers?.[RC.j[j]] || 1, passe = id => { const [j, n] = RC.r[id]; return (S.txt || rcJob(id) === S.job) && (RC.j[j] === "Base" || n <= (S.moi ? nivMoi(j) : S.max)) && (!S.txt || norm(nomR(id)).includes(norm(S.txt))); };
+  /* niveau enregistré dans le métier (0 : inconnu). Au-dessus, la ressource est masquée, sauf demande, recherche ou ressource déjà affichée */
+  const nivMoi = n => prefs.metiers?.[n] || 0, tropHaut = id => { const [j, n] = RC.r[id], m = nivMoi(RC.j[j]); return RC.j[j] !== "Base" && m > 0 && n > m; };
+  const passe = id => S.txt ? norm(nomR(id)).includes(norm(S.txt)) : rcJob(id) === S.job && (S.haut || !tropHaut(id) || S.sel.has(id));
   let carte = null, connues = 0, vus = new Set(), choix = null, zonesVues = new Map(), flou = new Map();   // flou : zones où la ressource existe sans que toutes ses cases soient connues
   const teinte = id => CTEINTES[S.sel.size && S.sel.size <= 8 ? S.sel.get(id) : RC.r[id][0]];
   const lire = (c, tout) => { const l = []; for (let i = 3; i < c.length; i += 2) if (tout || vus.has(c[i])) l.push([c[i], c[i + 1]]); return l; };
@@ -3257,18 +3260,25 @@ async function carteView(suite) {
   const chips = el("div", { className: "crtj", role: "group" }), entete = el("div", { className: "crte" }), liste = el("div", { className: "crtr" }), legende = el("div", { className: "crtg" }), compte = el("p", { className: "sub", role: "status" });
   chips.setAttribute("aria-label", "Métiers"); const pastille = c => { const s = el("span", { className: "past" }); s.style.background = c; return s; };
   const champ = el("input", { type: "search", placeholder: "Chercher : frêne, fer, ortie…", value: S.txt }); champ.setAttribute("aria-label", "Chercher une ressource"); champ.oninput = () => { S.txt = champ.value.trim(); liste.scrollTop = 0; maj(); };
-  const niv = el("input", { type: "number", min: 1, max: 200, className: "qty", value: S.max, disabled: S.moi }); niv.onchange = () => { S.max = Math.max(1, Math.min(200, Math.floor(+niv.value) || 200)); niv.value = S.max; maj(); };
+  /* le niveau écrit ici est celui de la page Métiers : le changer l'enregistre aux deux endroits */
+  const niv = el("input", { type: "number", min: 1, max: 200, className: "qty", id: "rcniv", placeholder: "?" }), nivT = el("span"), nivN = el("p", { className: "sub nivn" }), plusT = el("span"), plusI = el("input", { type: "checkbox", id: "rchaut" }), plus = el("label", { className: "chk" }, plusI, plusT), nivB = el("div", { className: "nivb" }, el("label", { className: "lab nivl" }, nivT, niv), plus, nivN);
+  niv.onchange = () => { const n = RCJ[S.job], v = Math.floor(+niv.value); if (n && v >= 1) { prefs.metiers = { ...prefs.metiers, [n]: Math.min(200, v) }; savePrefs(); } maj(); };
+  plusI.onchange = () => { S.haut = plusI.checked; maj(); };
+  const majNiv = () => {
+    nivB.hidden = !!S.txt || S.job < 0; if (nivB.hidden) return; const n = RCJ[S.job], m = nivMoi(n), k = tous.filter(id => rcJob(id) === S.job && tropHaut(id)).length;
+    nivT.textContent = `Mon niveau ${/^[AEÉIOU]/.test(n) ? "d'" : "de "}${n}`; niv.value = m || ""; plus.hidden = !k; plusI.checked = S.haut; plusT.textContent = `Voir aussi au-dessus de mon niveau (${k})`;
+    nivN.hidden = m > 0; nivN.textContent = "Écris ton niveau pour ne voir que ce que tu peux récolter.";
+  };
   const coche = (t, k, apres) => { const i = el("input", { type: "checkbox", checked: S[k] }); i.onchange = () => { S[k] = i.checked; apres?.(); maj(); }; return el("label", { className: "chk" }, i, k === "zaap" || k === "dj" ? el("span", { className: "rep " + k }) : "", t); };
-  const moi = coche("Selon mes niveaux de métier", "moi", () => { niv.disabled = S.moi; });
   const maj = () => {
-    const ok = tous.filter(passe); vus = new Set(S.sel.keys());
+    const ok = tous.filter(passe); vus = new Set(S.sel.keys()); majNiv();
     chips.replaceChildren(...RCJ.map((n, j) => {
       const nb = [...S.sel.keys()].filter(id => rcJob(id) === j).length, on = !S.txt && S.job === j, b = bouton("", () => { S.job = on ? -1 : j; S.txt = champ.value = ""; liste.scrollTop = 0; maj(); }, "crto1"); b.id = "rc-job" + j;
       b.setAttribute("aria-pressed", on); b.setAttribute("aria-label", n + (nb ? `, ${plur(nb, "ressource affichée", "ressources affichées")}` : "")); b.append(jobIcon(MET.metiers.indexOf(n), 40), el("span", { textContent: n }), nb ? el("span", { className: "nb", textContent: nb }) : ""); return b; }));
     const reste = ok.filter(id => !S.sel.has(id));
     entete.replaceChildren(...(ok.length && (S.txt || S.job >= 0) ? [el("span", { className: "sub", textContent: plur(ok.length, "ressource") }), reste.length ? bouton("Tout afficher", () => { mot = ""; for (const id of reste) rcChoisir(id, true); maj(); }, "ouz") : bouton("Tout enlever", () => { mot = ""; for (const id of ok) rcChoisir(id, false); maj(); }, "ouz")] : []));
     const haut = liste.scrollTop, foc = document.activeElement?.id;
-    liste.replaceChildren(...ok.map(id => { const [j, n, t] = RC.r[id], on = S.sel.has(id), b = el("button", { type: "button", className: "crtl", id: "rc-" + id }, on ? pastille(teinte(id)) : el("span", { className: "past vide" }), icon(id, 30), el("span", {}, el("span", { className: "rcn", textContent: nomR(id) }), el("span", { className: "sub", textContent: RC.j[j] === "Base" ? "sans métier" : `${RC.j[j]} ${n}` })), el("span", { className: "sub", textContent: num(t) })); b.setAttribute("aria-pressed", on); b.onclick = () => { mot = ""; rcChoisir(id, !on); maj(); }; return b; }), ok.length ? "" : el("p", { className: "sub", textContent: S.txt || S.job >= 0 ? "Aucune ressource avec ce nom ou ce niveau." : "Clique sur un métier pour voir ses ressources, ou cherche par nom." }));
+    liste.replaceChildren(...ok.map(id => { const [j, n, t] = RC.r[id], on = S.sel.has(id), b = el("button", { type: "button", className: "crtl", id: "rc-" + id }, on ? pastille(teinte(id)) : el("span", { className: "past vide" }), icon(id, 30), el("span", {}, el("span", { className: "rcn", textContent: nomR(id) }), el("span", { className: "sub", textContent: RC.j[j] === "Base" ? "sans métier" : `${RC.j[j]} ${n}${tropHaut(id) ? ", au-dessus de ton niveau" : ""}` })), el("span", { className: "sub", textContent: num(t) })); b.setAttribute("aria-pressed", on); b.onclick = () => { mot = ""; rcChoisir(id, !on); maj(); }; return b; }), ok.length ? "" : el("p", { className: "sub", textContent: S.txt || S.job >= 0 ? (S.txt ? "Aucune ressource avec ce nom." : "Aucune ressource à ton niveau.") : "Clique sur un métier pour voir ses ressources, ou cherche par nom." }));
     liste.scrollTop = haut; if (foc?.startsWith("rc-")) document.getElementById(foc)?.focus();
     legende.replaceChildren(...(S.sel.size ? [...[...S.sel.keys()].map(id => { const b = bouton("", () => { rcChoisir(id, false); maj(); }, "ouz"); b.append(pastille(teinte(id)), nomR(id) + " ×"); b.setAttribute("aria-label", "Ne plus afficher " + nomR(id)); return b; }), ...(S.sel.size === 1 ? [bouton("Autres façons de l'obtenir", () => ouOuvrir([...S.sel.keys()][0]), "ouplus")] : []), bouton("Tout effacer", () => { S.sel.clear(); maj(); }, "ouplus")] : []));
     zones(); info(); bulle.hidden = true; const cases = connues;
@@ -3277,7 +3287,7 @@ async function carteView(suite) {
   const bl = Object.keys(prefs.liste).length || offrDays().length ? bouton("Celles de ma liste de courses", () => { prendreListe(); champ.value = ""; maj(); }, "arb") : "";
   boxm.append(legende, carte.boite, detail);
   etat.remove(); app.lastElementChild.before(compte, el("div", { className: "crt" },
-    el("section", { className: "panel crtf" }, chips, champ, entete, liste, el("div", { className: "crtn" }, el("label", { className: "lab nivl" }, "Niveau maximum", niv), hasLevels() ? moi : ""), el("div", { className: "crtn" }, coche("Zaaps", "zaap"), donjons.length ? coche("Donjons", "dj") : ""), bl),
+    el("section", { className: "panel crtf" }, chips, champ, nivB, entete, liste, el("div", { className: "crtn" }, coche("Zaaps", "zaap"), donjons.length ? coche("Donjons", "dj") : ""), bl),
     boxm), el("section", { className: "panel crtz" }, best, ailleurs, el("p", { className: "sub oufin", textContent: "Positions DofusDB, relevées en grande partie en 2023 : certaines ont pu bouger depuis et il en manque, surtout pour la pêche. Un point de récolte peut être vide si quelqu'un vient de passer." })));
   maj(); if (viser) { const z = donjons.find(z => z.id === viser); if (z) { choix = [z.x, z.y]; info(); } else mot = "Ce donjon est hors de la carte du monde.", compte.textContent = mot; }
 }
