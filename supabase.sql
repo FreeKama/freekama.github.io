@@ -259,3 +259,44 @@ create trigger stuff_avant before insert or update on public.stuffs_publics for 
 -- 1) Crée ton compte sur le site (bouton « Connexion » > « Créer un compte »).
 -- 2) Remplace TONPSEUDO ci-dessous, puis exécute cette ligne seule :
 -- insert into public.admins (user_id) select id from public.profiles where lower(pseudo) = lower('TONPSEUDO');
+
+-- Fréquentation : des totaux par jour et par page, rien sur les personnes
+create table if not exists public.visites (
+  jour date not null,
+  page text not null,
+  n integer not null default 0,
+  primary key (jour, page)
+);
+alter table public.visites enable row level security;
+revoke all on public.visites from anon, authenticated;
+drop policy if exists "visites lecture admin" on public.visites;
+create policy "visites lecture admin" on public.visites for select to authenticated using ((select public.is_admin()));
+grant select on public.visites to authenticated;
+
+create or replace function public.compter_visite(p_page text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_page is null or p_page not in ('site','accueil','prix','crafts','metiers','stuff','almanax','outils','carte','chasse','elevage','boss','monstres','favoris','courses','chat','compte') then return; end if;
+  insert into public.visites as v (jour, page, n) values ((now() at time zone 'Europe/Paris')::date, p_page, 1)
+  on conflict (jour, page) do update set n = v.n + 1;
+end $$;
+revoke all on function public.compter_visite(text) from public;
+grant execute on function public.compter_visite(text) to anon, authenticated;
+
+create or replace function public.frequentation() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare auj date := (now() at time zone 'Europe/Paris')::date;
+begin
+  if not public.is_admin() then raise exception 'reserve aux administrateurs'; end if;
+  return jsonb_build_object(
+    'jour', auj,
+    'debut', (select min(jour) from public.visites),
+    'visites', (select coalesce(jsonb_object_agg(jour, n), '{}') from public.visites where page = 'site' and jour > auj - 30),
+    'pages', (select coalesce(jsonb_object_agg(page, s), '{}') from (select page, sum(n) s from public.visites where page <> 'site' and jour > auj - 30 group by page) x),
+    'comptes', (select count(*) from auth.users),
+    'comptes7', (select count(*) from auth.users where (created_at at time zone 'Europe/Paris')::date > auj - 7),
+    'comptes30', (select count(*) from auth.users where (created_at at time zone 'Europe/Paris')::date > auj - 30)
+  );
+end $$;
+revoke all on function public.frequentation() from public, anon;
+grant execute on function public.frequentation() to authenticated;

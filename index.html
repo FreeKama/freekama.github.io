@@ -460,11 +460,15 @@ body{font-size:16px}.shell{grid-template-columns:256px minmax(0,1fr)}
 .crte{display:flex;justify-content:space-between;align-items:center;gap:10px}.crte:empty{display:none}.crtf .crtr{min-height:120px}.crtf .nivl{display:flex;align-items:center;gap:8px}.crtf .nivl .qty{width:72px}.crtf .crtn{align-items:center}
 .crtg{max-height:76px;overflow-y:auto}@media (max-width:860px){.crtf .crtr{max-height:38dvh}}@media (max-width:480px){.crtf{padding:12px 10px}.crtj{gap:4px}.crto1{font-size:11px;letter-spacing:-.02em}}
 .raye{cursor:pointer}.raye input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--gold);cursor:pointer}.fini .raye .name{text-decoration:line-through;text-decoration-thickness:2px}
+h2.frt{margin:26px 0 12px}.frh{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.frh h3{margin:0}
+.frb{display:flex;align-items:stretch;height:170px;margin-top:12px;border-bottom:1px solid var(--line,#27364c)}.frb button{flex:1;min-width:0;padding:0 1px;border:0;border-radius:0;background:none;display:flex;align-items:flex-end;cursor:default}.frb i{display:block;width:100%;max-width:22px;margin:0 auto;background:#ffc53d;border-radius:4px 4px 0 0}.frb button:hover,.frb button:focus-visible{background:rgba(255,255,255,.07)}
+.frx{display:flex;justify-content:space-between;margin-top:6px}.frdit{margin:10px 0 0}
+.frp{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}.frp li{display:grid;grid-template-columns:minmax(110px,210px) 1fr 56px;gap:12px;align-items:center}.frp b{text-align:right}.fr1{height:10px}.fr1 i{display:block;height:100%;background:#ffc53d;border-radius:0 4px 4px 0}
 </style>
 
 <div class="shell">
   <nav class="nav" id="nav" aria-label="Menu">
-    <a class="logo" href="#accueil"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#1c2737"/><circle cx="256" cy="256" r="184" fill="#ffc53d"/><path d="M192 154V358M196 284L322 164M244 246L326 358" fill="none" stroke="#2a1d00" stroke-width="46"/><path d="M256 158H330V232" fill="none" stroke="#2a1d00" stroke-width="40"/></svg><span>Free<b>Kama</b><span class="ver">v4.3.3</span></span></a>
+    <a class="logo" href="#accueil"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#1c2737"/><circle cx="256" cy="256" r="184" fill="#ffc53d"/><path d="M192 154V358M196 284L322 164M244 246L326 358" fill="none" stroke="#2a1d00" stroke-width="46"/><path d="M256 158H330V232" fill="none" stroke="#2a1d00" stroke-width="40"/></svg><span>Free<b>Kama</b><span class="ver">v4.4</span></span></a>
     <label class="srvbox">Serveur<select class="srvsel" id="srvnav" aria-label="Serveur de jeu"></select></label>
     <div class="links">
       <a href="#accueil" data-r="accueil"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Accueil</a>
@@ -2527,7 +2531,7 @@ async function copyName(id) {
   clearTimeout(b.tm); b.tm = setTimeout(() => { b.innerHTML = COPIE; b.classList.remove("fait"); b.title = "Copier le nom"; }, 2000);
 }
 let admOnglet = "verif";
-const admTabs = () => el("div", { className: "seg", style: "margin-bottom:14px" }, ...[["verif", "Prix à vérifier"], ["manque", "Prix à relever"]].map(([k, t]) => {
+const admTabs = () => el("div", { className: "seg", style: "margin-bottom:14px" }, ...[["verif", "Prix à vérifier"], ["manque", "Prix à relever"], ["freq", "Fréquentation"]].map(([k, t]) => {
   const b = el("button", { type: "button", textContent: t, className: admOnglet === k ? "on" : "", onclick: () => { admOnglet = k; adminView(); } }); b.setAttribute("aria-pressed", admOnglet === k); return b;
 }));
 /* Prix absents, du plus utile au moins utile : plans de métier faussés, puis crafts qu'un seul prix suffit à compléter.
@@ -2593,6 +2597,7 @@ function releverView() {
 }
 function adminView() {
   if (admOnglet === "manque") return releverView();
+  if (admOnglet === "freq") return freqView();
   const box = el("div"), done = new Map();   // id -> { old, now } : lignes traitées pendant cette visite
   let srv = prefs.srv, order = [], max = 50;
   const F = {
@@ -2655,6 +2660,38 @@ function adminView() {
   fill();
 }
 
+/* ---------- fréquentation : des totaux par jour, sans rien garder sur les personnes ---------- */
+const VIS_PAGES = { accueil: "Accueil", prix: "Prix", crafts: "Crafts", metiers: "Métiers", stuff: "Stuff", almanax: "Almanax", outils: "Choix des outils", carte: "Carte", chasse: "Chasse au trésor", elevage: "Croisements", boss: "Bestiaire des boss", monstres: "Bestiaire des monstres", favoris: "Favoris", courses: "Courses", chat: "Chat", compte: "Connexion et compte" };
+const LVIS = "freekama-visite", VIS_SITE = "freekama.github.io", jourParis = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+function pageVisite() {
+  const h = location.hash.slice(1).split("-")[0]; if (h === "objet") return curRoute === "recherche" ? "crafts" : "prix";
+  return { "": "accueil", accueil: "accueil", prix: "prix", recherche: "crafts", arbre: "crafts", metier: "metiers", metiers: "metiers", stuff: "stuff", almanax: "almanax", outils: "outils", carte: "carte", chasse: "chasse", elevage: "elevage", boss: "boss", monstre: "monstres", monstres: "monstres", favoris: "favoris", liste: "courses", chat: "chat", connexion: "compte" }[h] || "";
+}
+/* chaque appareil compte une fois par jour, et une fois par page. Les administrateurs et ceux qui refusent le suivi ne comptent pas */
+function compterVisite() {
+  if (!sb || !ready || admin || location.hostname !== VIS_SITE || navigator.globalPrivacyControl || navigator.doNotTrack === "1") return;
+  let v; try { v = JSON.parse(localStorage.getItem(LVIS)); } catch {} const j = jourParis(); if (v?.j !== j || !Array.isArray(v.p)) v = { j, p: [] };
+  const l = ["site", pageVisite()].filter(p => p && !v.p.includes(p)); if (!l.length) return;
+  v.p.push(...l); try { localStorage.setItem(LVIS, JSON.stringify(v)); } catch { return; }   // sans mémoire locale, chaque page serait recomptée
+  for (const p of l) sb.rpc("compter_visite", { p_page: p }).then(() => {}, () => {});
+}
+async function freqView() {
+  const box = el("div", {}, el("p", { className: "sub", role: "status", textContent: "Chargement…" }));
+  app.replaceChildren(el("div", { className: "head" }, el("div", {}, el("h1", { textContent: "Fréquentation" }), el("p", { textContent: "Un appareil compte pour une visite par jour. Tes visites ne comptent pas quand tu es connecté en admin." }))), admTabs(), box, credit());
+  refresh = () => {};
+  const { data: d, error } = await sb.rpc("frequentation"); if (!box.isConnected) return;
+  if (error || !d) { box.replaceChildren(el("p", { className: "old", textContent: "Les chiffres n'ont pas pu être chargés." }), el("button", { type: "button", textContent: "Réessayer", onclick: freqView })); return; }
+  const fin = new Date(d.jour + "T12:00:00Z"), jours = [...Array(30).keys()].map(i => { const t = new Date(fin - (29 - i) * 864e5), k = t.toISOString().slice(0, 10); return { k, n: d.visites[k] || 0, t: t.toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "UTC" }) }; });
+  const som = n => jours.slice(-n).reduce((s, x) => s + x.n, 0), fact = (n, t) => el("div", {}, el("b", { textContent: num(n) }), el("span", { textContent: t })), mx = Math.max(1, ...jours.map(x => x.n));
+  const dit = el("p", { className: "sub frdit", role: "status" }), repos = d.debut ? `Comptage commencé le ${new Date(d.debut + "T12:00:00Z").toLocaleDateString("fr-FR", { timeZone: "UTC" })}.` : "Aucune visite comptée pour l'instant."; dit.textContent = repos;
+  const barres = el("div", { className: "frb" }, ...jours.map(x => { const i = el("i"), b = el("button", { type: "button" }, i), m = () => { dit.textContent = `${x.t} : ${plur(x.n, "visite")}`; }; i.style.height = x.n ? Math.max(3, x.n / mx * 100) + "%" : "0"; b.setAttribute("aria-label", `${x.t} : ${plur(x.n, "visite")}`); b.onmouseenter = b.onfocus = b.onclick = m; b.onmouseleave = b.onblur = () => { dit.textContent = repos; }; return b; }));
+  const pages = Object.entries(d.pages).filter(([k]) => VIS_PAGES[k]).sort((a, b) => b[1] - a[1]), pm = Math.max(1, ...pages.map(x => x[1]));
+  box.replaceChildren(
+    el("h2", { className: "frt", textContent: "Visites" }), el("div", { className: "facts" }, fact(som(1), "aujourd'hui"), fact(som(7), "sur 7 jours"), fact(som(30), "sur 30 jours")),
+    el("section", { className: "panel" }, el("div", { className: "frh" }, el("h3", { textContent: "Visites par jour" }), el("span", { className: "sub", textContent: `maximum : ${num(mx > 1 || som(30) ? mx : 0)}` })), barres, el("div", { className: "frx sub" }, el("span", { textContent: jours[0].t }), el("span", { textContent: jours[15].t }), el("span", { textContent: "aujourd'hui" })), dit),
+    el("h2", { className: "frt", textContent: "Comptes" }), el("div", { className: "facts" }, fact(d.comptes, "comptes en tout"), fact(d.comptes7, "nouveaux sur 7 jours"), fact(d.comptes30, "nouveaux sur 30 jours")),
+    el("section", { className: "panel" }, el("h3", { textContent: "Pages les plus ouvertes sur 30 jours" }), pages.length ? el("ul", { className: "frp" }, ...pages.map(([k, n]) => { const i = el("i"); i.style.width = n / pm * 100 + "%"; return el("li", {}, el("span", { textContent: VIS_PAGES[k] }), el("span", { className: "fr1" }, i), el("b", { textContent: num(n) })); })) : el("p", { className: "sub", textContent: "Les pages apparaîtront ici dès les premières visites." })));
+}
 /* ---------- petit bouton « copier le nom » à côté de chaque objet ---------- */
 function addCopy(root) {
   if (root.nodeType !== 1) return;
@@ -4334,7 +4371,7 @@ function route() {
   else homeView();
   curRoute = h === "lecture" || h === "chasse" ? h : r;
   for (const a of document.querySelectorAll("#nav a[data-r]")) a.setAttribute("aria-current", a.dataset.r === r ? "page" : "false");
-  window.scrollTo(0, 0);
+  window.scrollTo(0, 0); compterVisite();
 }
 
 Promise.all([fetch("data.json").then(r => r.json()), fetch("almanax.json").then(r => r.json()).catch(() => null), fetch("metiers.json").then(r => r.json()).catch(() => null)]).then(([d, a, mt]) => {
