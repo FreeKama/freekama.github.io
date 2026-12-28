@@ -464,12 +464,12 @@ h2.frt{margin:26px 0 12px}.frh{display:flex;justify-content:space-between;align-
 .frb{display:flex;align-items:stretch;height:170px;margin-top:12px;border-bottom:1px solid var(--line,#27364c)}.frb button{flex:1;min-width:0;padding:0 1px;border:0;border-radius:0;background:none;display:flex;align-items:flex-end;cursor:default}.frb i{display:block;width:100%;max-width:22px;margin:0 auto;background:#ffc53d;border-radius:4px 4px 0 0}.frb button:hover,.frb button:focus-visible{background:rgba(255,255,255,.07)}
 .frx{display:flex;justify-content:space-between;margin-top:6px}.frdit{margin:10px 0 0}
 .frp{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}.frp li{display:grid;grid-template-columns:minmax(110px,210px) 1fr 56px;gap:12px;align-items:center}.frp b{text-align:right}.fr1{height:10px}.fr1 i{display:block;height:100%;background:#ffc53d;border-radius:0 4px 4px 0}
-.ousrc{line-height:1.5;overflow-wrap:anywhere}.ousrc[hidden]{display:none}.ousrc .coord{font-size:12.5px;padding:1px 7px;margin:2px 0}.ousrc .ouplus{font-size:12.5px;padding:1px 8px;margin:2px 0}.ousrc>div+div{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}.dispo .ousrc{padding:0 0 4px 81px}.left .ousrc{text-align:left}.left .ousrc button{width:auto}@media (max-width:560px){.dispo .ousrc{padding-left:0}}
+.oupuces .coord{align-self:center}
 </style>
 
 <div class="shell">
   <nav class="nav" id="nav" aria-label="Menu">
-    <a class="logo" href="#accueil"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#1c2737"/><circle cx="256" cy="256" r="184" fill="#ffc53d"/><path d="M192 154V358M196 284L322 164M244 246L326 358" fill="none" stroke="#2a1d00" stroke-width="46"/><path d="M256 158H330V232" fill="none" stroke="#2a1d00" stroke-width="40"/></svg><span>Free<b>Kama</b><span class="ver">v4.5</span></span></a>
+    <a class="logo" href="#accueil"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#1c2737"/><circle cx="256" cy="256" r="184" fill="#ffc53d"/><path d="M192 154V358M196 284L322 164M244 246L326 358" fill="none" stroke="#2a1d00" stroke-width="46"/><path d="M256 158H330V232" fill="none" stroke="#2a1d00" stroke-width="40"/></svg><span>Free<b>Kama</b><span class="ver">v4.5.1</span></span></a>
     <label class="srvbox">Serveur<select class="srvsel" id="srvnav" aria-label="Serveur de jeu"></select></label>
     <div class="links">
       <a href="#accueil" data-r="accueil"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Accueil</a>
@@ -1149,7 +1149,7 @@ function usedPanel(id) {
 }
 function resourceView(id) {
   app.replaceChildren(el("div", { className: "fiche" },
-    el("div", { className: "left" }, el("div", { className: "panel" }, icon(id, 150)), el("div", { className: "panel" }, priceField(id, "Prix à l'unité"), histoBtn(id), ouBtn(id), ouLigne(id, 3))),
+    el("div", { className: "left" }, el("div", { className: "panel" }, icon(id, 150)), el("div", { className: "panel" }, priceField(id, "Prix à l'unité"), histoBtn(id), ouBtn(id))),
     el("div", { className: "right" }, infoPanel(id), usedPanel(id) || "")), credit());
   refresh = () => updFields([id]);
 }
@@ -3010,29 +3010,10 @@ function ouIndice(id) {
   const t = DATA.types[items.get(id)?.type] || "";
   return t === "Rune de forgemagie" ? "S'obtient en brisant des équipements" : t === "Ressource des Songes" ? "Vient des Songes infinis" : "";
 }
-/* résumé affiché sur l'objet : où le récolter, sinon quel monstre le donne et dans quelle zone */
-function ouLigne(id, n = 1) {
-  const b = el("div", { className: "ousrc sub" });
-  const poser = () => {
-    const o = ouDe(id), l = [], suite = (k, un, des) => k > 0 ? bouton(`+ ${num(k)} ${k > 1 ? des : un}`, () => ouOuvrir(id), "ouplus") : "";
-    if (o.r || o.g) {
-      const z = (o.r || []).map(([z]) => ouZone(z)).filter(Boolean);
-      l.push(el("div", {}, el("b", { textContent: o.g ? `À récolter (${o.g[0]} niv. ${o.g[1]})` : "À récolter" }), z.length ? " : " + z.slice(0, n).map(x => x.nom).join(", ") : "", " ", suite(z.length - n, "zone", "zones")));
-    } else if (o.d) {
-      const exp = z => OU.a[OU.z[z]?.[1]] === "Expéditions", dur = x => { const m = OU.m[x[0]]; return (!m[5].length ? 8 : m[5].every(exp) ? 4 : 0) + (x[5] && x[5] !== 2 ? 2 : 0) + (m[3] & 2 ? 1 : 0); }, d = o.d.map((x, i) => [x, i]).sort((a, b) => dur(a[0]) - dur(b[0]) || a[1] - b[1]).map(x => x[0]), tot = o.dn || d.length;
-      d.slice(0, n).forEach((x, i, t) => {
-        const [m, a, z = a, , , k = 0] = x, [nom, , , f, , zs, note] = OU.m[m], lieux = zs.map(ouZone).filter(Boolean), v = (f & 1 && lieux.find(q => q.nom.includes(nom) && q.cases.length)) || lieux.find(q => q.monde === 1 && q.cases.length) || lieux.find(q => q.cases.length) || lieux[0];
-        l.push(el("div", {}, Object.assign(el("a", { href: `#${f & 1 ? "boss" : "monstre"}-${m}`, className: "oumb", textContent: nom }), { onclick: fermerFenetres }), ` (${ouTaux(a, z)})`, note ? ` · ${note}` : k > 2 || k === 1 ? ` · ${OU_COND[k]}` : "",
-          v ? " · " + v.nom : note ? "" : " · zone inconnue", " ", v?.cases.length ? coord(v.x, v.y) : "", " ", i === t.length - 1 ? suite(tot - n, "monstre", "monstres") : ""));
-      });
-    } else if (o.q) l.push(el("div", {}, el("b", { textContent: "Quête" }), " : " + OU.q[o.q[0]], " ", suite(o.q.length - 1, "quête", "quêtes")));
-    else if (o.s) l.push(el("div", {}, el("b", { textContent: "Succès" }), " : " + OU.s[o.s[0]], " ", suite(o.s.length - 1, "succès", "succès")));
-    else if (!DATA.recettes[id]) l.push(el("div", { textContent: ouIndice(id) || "Origine inconnue" }));
-    b.replaceChildren(...l); b.hidden = !l.length;
-  };
-  if (OU) poser(); else loadOu().then(poser).catch(() => {});
-  return b;
-}
+/* d'abord les monstres faciles à trouver : zone connue, hors expédition, sans condition, puis les archimonstres */
+const ouDur = x => { const m = OU.m[x[0]]; return (!m[5].length ? 8 : m[5].every(z => OU.a[OU.z[z]?.[1]] === "Expéditions") ? 4 : 0) + (x[5] && x[5] !== 2 ? 2 : 0) + (m[3] & 2 ? 1 : 0); };
+/* la zone à citer en premier : le donjon du boss, sinon une zone de la carte du monde */
+function ouLieu(m) { const [nom, , , f, , zs] = OU.m[m], l = zs.map(ouZone).filter(Boolean); return (f & 1 && l.find(q => q.nom.includes(nom) && q.cases.length)) || l.find(q => q.monde === 1 && q.cases.length) || l.find(q => q.cases.length) || l[0]; }
 /* petit bouton posé à côté d'un nom */
 function ouMini(id, nom = ouNom(id)) {
   const b = el("button", { type: "button", className: "cpn oub", title: "Où le trouver", innerHTML: EPINGLE }); b.setAttribute("aria-label", "Où trouver : " + nom);
@@ -3112,7 +3093,7 @@ async function ouOuvrir(id) {
 }
 function lienCarte(id) { const a = el("a", { href: "#carte-" + id, className: "btn arb oucr", textContent: "Voir chaque point sur la carte" }); a.onclick = () => { for (const x of document.querySelectorAll("dialog[open]")) x.close(); }; return a; }
 function ouContenu(id) {
-  const o = ouDe(id);
+  const o = ouDe(id); if (o.d) o.d = o.d.map((x, i) => [x, i]).sort((a, b) => ouDur(a[0]) - ouDur(b[0]) || a[1] - b[1]).map(x => x[0]);
   const tout = new Map(), puces = new Map(), note = (z, t) => { const x = ouZone(z); if (x && !tout.has(x.id)) tout.set(x.id, x); return x; };
   for (const [z] of o.r || []) note(z); for (const [m] of o.d || []) for (const z of OU.m[m][5]) note(z);
   const surCarte = [...tout.values()].filter(z => z.monde === 1 && z.cases.length), lieu = el("div", { className: "oulieu", role: "status" }); let carte = null;
@@ -3128,8 +3109,8 @@ function ouContenu(id) {
   if (o.d) {
     const c = x => x[5] || 0, n0 = o.d.map(x => ouNiv(x[3] || 0, x[4] || 0)), pareil = n0.every(t => t === n0[0]) && !o.d.some(x => c(x) === 2) ? n0[0] : "";
     const ligne = (x, i) => {
-      const [m, a, z = a, na = 0, nb = 0, k = 0] = x, [n, l0, l1, f, pos, zs, note] = OU.m[m], cond = [k === 2 ? `Chasseur niveau ${na} minimum` : k ? OU_COND[k] : "", !pareil && k !== 2 && n0[i] ? "personnage " + n0[i] : ""].filter(Boolean).join(", "), planches = Math.floor(pos / 400);
-      return el("li", {}, planche(`img/mob${planches}.webp`, pos % 400, 20, 400, 40), el("div", {}, Object.assign(el("a", { href: `#${f & 1 ? "boss" : "monstre"}-${m}`, className: "oumb", textContent: n }), { onclick: fermerFenetres }), el("span", { className: "sub", textContent: ` niv. ${l0 === l1 ? l0 : l0 + " à " + l1}` + (f & 1 ? " · Gardien de donjon" : f & 2 ? " · Archimonstre" : "") }), cond ? el("div", { className: "sub", textContent: cond[0].toUpperCase() + cond.slice(1) }) : "", note ? el("div", { className: "sub", textContent: note }) : "", zs.length ? limite(zs.filter(z => tout.has(z)), 3, z => puce(z), "zones") : note ? "" : el("div", { className: "sub", textContent: "Zone inconnue" })), el("b", { className: "outx", textContent: ouTaux(a, z) }));
+      const v = ouLieu(x[0]), lieux = l => { const q = limite(v ? [v.id, ...l.filter(z => z !== v.id)] : l, 3, z => puce(z), "zones"); if (v?.cases.length) q.firstChild?.after(coord(v.x, v.y)); return q; }, [m, a, z = a, na = 0, nb = 0, k = 0] = x, [n, l0, l1, f, pos, zs, note] = OU.m[m], cond = [k === 2 ? `Chasseur niveau ${na} minimum` : k ? OU_COND[k] : "", !pareil && k !== 2 && n0[i] ? "personnage " + n0[i] : ""].filter(Boolean).join(", "), planches = Math.floor(pos / 400);
+      return el("li", {}, planche(`img/mob${planches}.webp`, pos % 400, 20, 400, 40), el("div", {}, Object.assign(el("a", { href: `#${f & 1 ? "boss" : "monstre"}-${m}`, className: "oumb", textContent: n }), { onclick: fermerFenetres }), el("span", { className: "sub", textContent: ` niv. ${l0 === l1 ? l0 : l0 + " à " + l1}` + (f & 1 ? " · Gardien de donjon" : f & 2 ? " · Archimonstre" : "") }), cond ? el("div", { className: "sub", textContent: cond[0].toUpperCase() + cond.slice(1) }) : "", note ? el("div", { className: "sub", textContent: note }) : "", zs.length ? lieux(zs.filter(z => tout.has(z))) : note ? "" : el("div", { className: "sub", textContent: "Zone inconnue" })), el("b", { className: "outx", textContent: ouTaux(a, z) }));
     };
     const ul = el("ul", { className: "oumobs" }), n = 8, tous = o.d.map((x, i) => [x, i]); ul.append(...tous.slice(0, n).map(([x, i]) => ligne(x, i)));
     const plus = tous.length > n ? bouton(`Voir les ${tous.length - n} autres monstres`, () => { ul.append(...tous.slice(n).map(([x, i]) => ligne(x, i))); plus.remove(); }) : "";
@@ -3142,7 +3123,7 @@ function ouContenu(id) {
   if (o.n) bloc("À savoir", el("p", {}, ...avecCoords(o.n)));
   if (!blocs.length) { const t = DATA.types[items.get(id)?.type] || ""; blocs.push(el("p", { textContent: /^(Dragodinde|Muldo|Volkorne)/.test(ouNom(id)) ? "Cette monture s'obtient par l'élevage ou la capture." : ouIndice(id) ? ouIndice(id) + "." : "On ne sait pas encore d'où vient cet objet. Il peut venir d'un marchand, d'un événement ou de la boutique." }), el("p", { className: "sub", textContent: "Tu peux souvent l'acheter à l'hôtel de vente." })); }
   if (surCarte.length) carte = ouCarte(surCarte, choisir);
-  const premier = (o.r || []).map(([z]) => z).concat((o.d || []).flatMap(([m]) => OU.m[m][5])).map(z => tout.get(z)).filter(Boolean), debut = premier.find(z => z.monde === 1) || premier[0]; if (debut) choisir(debut);
+  const premier = (o.r || []).map(([z]) => z).concat((o.d || []).flatMap(([m]) => [ouLieu(m)?.id, ...OU.m[m][5]])).map(z => tout.get(z)).filter(Boolean), debut = premier.find(z => z.monde === 1) || premier[0]; if (debut) choisir(debut);
   return el("div", { className: "ougrid" + (tout.size ? "" : " seul") }, tout.size ? el("div", { className: "oudroite" }, carte?.boite || "", lieu) : "", el("div", { className: "outexte" }, ...blocs, el("p", { className: "sub oufin", textContent: "Données DofusDB. Les lieux et les taux peuvent changer avec une mise à jour du jeu." })));
 }
 /* ---------- coordonnées : un clic copie /travel ---------- */
@@ -3181,7 +3162,7 @@ function tableBesoins(l, fill, fab) {
       i.onchange = () => { setDispo(id, Math.max(0, +i.value || 0)); refaire(); };
       const b = el("input", { type: "checkbox", checked: ok, id: "tout-" + id }); b.setAttribute("aria-label", `Rayer ${nom(id)}`);
       b.onchange = () => { if (b.checked) { avantRaye.set(id, prefs.dispo?.[id] || 0); setDispo(id, e.n); } else { const a = avantRaye.get(id) || 0; setDispo(id, a < e.n ? a : 0); } refaire(); };
-      return el("tr", { className: ok ? "fini" : "" }, el("td", {}, el("div", { className: "raye" }, el("label", { title: ok ? "Remettre dans la liste" : "Rayer de la liste" }, b), el("a", { className: "who", href: "#objet-" + id, title: "Voir la fiche" }, icon(id, 36), el("span", { className: "name", textContent: nom(id) }))), ok ? null : ouLigne(id)),
+      return el("tr", { className: ok ? "fini" : "" }, el("td", {}, el("div", { className: "raye" }, el("label", { title: ok ? "Remettre dans la liste" : "Rayer de la liste" }, b), el("a", { className: "who", href: "#objet-" + id, title: "Voir la fiche" }, icon(id, 36), el("span", { className: "name", textContent: nom(id) })))),
         el("td", { className: "n", textContent: num(e.n) }), el("td", {}, el("div", { className: "dispo2" }, i)), el("td", { className: "n" }, ok ? el("span", { className: "sub", textContent: "Rien" }) : el("b", { textContent: num(r) })),
         fab ? null : el("td", { className: "n" }, ok ? "—" : p === null ? "prix manquant" : kamas(p * r), ok || p === null || r === 1 ? null : el("div", { className: "sub", textContent: kamas(p) + " l'unité" })));
     }))));
@@ -3789,7 +3770,7 @@ function itemView(id) {
   const ings = rec.map(([ing, q]) => {
     const x = items.get(ing), total = el("div", { className: "sub tot" }), hint = el("div", { className: "cheap" });
     const name = el("a", { className: "name", href: "#objet-" + ing, textContent: x.name });
-    return { ing, q, total, hint, node: el("div", { className: "panel ing" }, icon(ing, 44), el("div", {}, name, el("span", { className: "qte", textContent: "Quantité : " + num(q) }), priceField(ing, "Prix d'achat à l'unité", true), hint, ouLigne(ing)), el("div", { className: "fin" }, total)) };
+    return { ing, q, total, hint, node: el("div", { className: "panel ing" }, icon(ing, 44), el("div", {}, name, el("span", { className: "qte", textContent: "Quantité : " + num(q) }), priceField(ing, "Prix d'achat à l'unité", true), hint), el("div", { className: "fin" }, total)) };
   });
   const listBtn = el("button", { type: "button" }), qty = el("input", { type: "number", min: 1, className: "qty" });
   qty.setAttribute("aria-label", "Nombre à crafter");
@@ -3802,7 +3783,7 @@ function itemView(id) {
     el("div", { className: "fiche" },
       el("div", { className: "left" },
         el("div", { className: "panel" }, icon(id, 150), starBtn(id)),
-        el("div", { className: "panel" }, priceField(id, "Prix de vente de l'objet"), histoBtn(id), ouBtn(id), ouLigne(id, 3)),
+        el("div", { className: "panel" }, priceField(id, "Prix de vente de l'objet"), histoBtn(id), ouBtn(id)),
         el("div", { className: "panel" }, listBtn, el("label", { className: "sub" }, "Nombre à crafter", qty))),
       el("div", { className: "right" }, info, el("div", { className: "bar", style: "margin:0" }, cascadeBox(), treeBtn, admin && el("span", { className: "sub", textContent: "Astuce : 12k, 1,5m ou 5000/10 (lot de 10)." })), diff,
         el("section", {}, el("h2", { textContent: `Ingrédients (${rec.length})` }), el("p", { className: "sub", style: "margin:4px 0 0", textContent: "Prix moyens de l'hôtel de vente, à l'unité. Ils peuvent varier en jeu." }), el("div", { className: "ings" }, ...ings.map(i => i.node))), usedPanel(id))),
