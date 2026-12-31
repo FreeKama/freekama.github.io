@@ -463,14 +463,14 @@ body{font-size:16px}.shell{grid-template-columns:256px minmax(0,1fr)}
 h2.frt{margin:26px 0 12px}.frh{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.frh h3{margin:0}
 .frb{display:flex;align-items:stretch;height:170px;margin-top:12px;border-bottom:1px solid var(--line,#27364c)}.frb button{flex:1;min-width:0;padding:0 1px;border:0;border-radius:0;background:none;display:flex;align-items:flex-end;cursor:default}.frb i{display:block;width:100%;max-width:22px;margin:0 auto;background:#ffc53d;border-radius:4px 4px 0 0}.frb button:hover,.frb button:focus-visible{background:rgba(255,255,255,.07)}
 .frx{display:flex;justify-content:space-between;margin-top:6px}.frdit{margin:10px 0 0}
-.frp{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}.frp li{display:grid;grid-template-columns:minmax(110px,210px) 1fr 56px;gap:12px;align-items:center}.frp b{text-align:right}.fr1{height:10px}.fr1 i{display:block;height:100%;background:#ffc53d;border-radius:0 4px 4px 0}
+.frp{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}.frp li{display:grid;grid-template-columns:minmax(110px,210px) 1fr 56px;gap:12px;align-items:center}.frp b{text-align:right}.frp li.majl{grid-template-columns:minmax(90px,150px) minmax(150px,1fr) minmax(0,2fr)}.majl a{font-weight:700}.majl .hot{color:var(--minus,#ff6b6b);font-weight:600}@media(max-width:640px){.frp li.majl{grid-template-columns:1fr;gap:2px}}.fr1{height:10px}.fr1 i{display:block;height:100%;background:#ffc53d;border-radius:0 4px 4px 0}
 .oupuces .coord{align-self:center}
 .nivb{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}.nivb[hidden],.nivb [hidden]{display:none}.crtf .nivb .lab{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:14px}.nivb .qty{width:76px}.nivb p{margin:0;flex-basis:100%}
 </style>
 
 <div class="shell">
   <nav class="nav" id="nav" aria-label="Menu">
-    <a class="logo" href="#accueil"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#1c2737"/><circle cx="256" cy="256" r="184" fill="#ffc53d"/><path d="M192 154V358M196 284L322 164M244 246L326 358" fill="none" stroke="#2a1d00" stroke-width="46"/><path d="M256 158H330V232" fill="none" stroke="#2a1d00" stroke-width="40"/></svg><span>Free<b>Kama</b><span class="ver">v4.6</span></span></a>
+    <a class="logo" href="#accueil"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#1c2737"/><circle cx="256" cy="256" r="184" fill="#ffc53d"/><path d="M192 154V358M196 284L322 164M244 246L326 358" fill="none" stroke="#2a1d00" stroke-width="46"/><path d="M256 158H330V232" fill="none" stroke="#2a1d00" stroke-width="40"/></svg><span>Free<b>Kama</b><span class="ver">v4.7</span></span></a>
     <label class="srvbox">Serveur<select class="srvsel" id="srvnav" aria-label="Serveur de jeu"></select></label>
     <div class="links">
       <a href="#accueil" data-r="accueil"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Accueil</a>
@@ -536,7 +536,9 @@ function icon(id, size) {
 const DEFAULT_SERVERS = [["salar", "Salar"], ["brial", "Brial"], ["rafal", "Rafal"], ["dakal", "Dakal"], ["kourial", "Kourial"], ["mikhal", "Mikhal"], ["hell-mina", "Hell Mina"], ["tylezia", "Tylezia"], ["imagiro", "Imagiro"], ["draconiros", "Draconiros"]].map(([id, nom], i) => ({ id, nom, ordre: (i + 1) * 10 }));
 const LEGACY_SRV = "dakal";   // les prix saisis avant l'arrivée des serveurs appartiennent à Dakal
 let servers = DEFAULT_SERVERS.slice();
-const prefs = { taxe: 2, cascade: false, perime: 7, fav: [], liste: {}, lock: [], metiers: {}, alm: [], offr: [], vu: {}, stuffs: [], plans: {}, dispo: {}, mont: [], srv: LEGACY_SRV };
+const prefs = { taxe: 2, cascade: false, perime: 7, fav: [], liste: {}, lock: [], metiers: {}, alm: [], offr: [], vu: {}, stuffs: [], plans: {}, dispo: {}, mont: [], srv: LEGACY_SRV, srvp: "" };   // srvp : serveur principal du compte
+const views = {};   // serveur -> nombre de vues
+let started = false;
 const prices = {};               // id -> {p, t, k} pour le serveur choisi
 let sb = null, remote = false, ready = false, admin = false, user = null, profile = null, lastU = "", pend = new Map(), flushT = 0, acctT = 0;
 let db = null, shards = new Set(), queue = Promise.resolve(), loaded = false, memo = new Map(), unsub = [], dbTimer = 0;
@@ -576,7 +578,8 @@ function savePrefs() {
 }
 function fillServerSelects() {
   for (const s of document.querySelectorAll("select.srvsel")) {
-    s.replaceChildren(...servers.map(x => el("option", { value: x.id, textContent: x.nom })));
+    const top = Math.max(0, ...Object.values(views));
+    s.replaceChildren(...servers.map(x => el("option", { value: x.id, textContent: x.nom + (views[x.id] ? (views[x.id] === top ? " ★ " : " · ") + num(views[x.id]) + " vues" : "") })));
     s.value = prefs.srv;
     s.onchange = () => switchServer(s.value);
   }
@@ -592,9 +595,25 @@ function serverField(label = "Serveur") {
 async function switchServer(id) {
   if (id === prefs.srv) return;
   if (remote && pend.size) await doFlush();
-  prefs.srv = id; loaded = false; savePrefs(); fillServerSelects(); drawAlerts();
+  prefs.srv = id; loaded = false; savePrefs(); countView(id); fillServerSelects(); drawAlerts();
   say("Prix du serveur " + srvName(id) + "…");
   await loadPrices();
+}
+
+/* vues par serveur : même règles que la fréquentation (un appareil compte une fois par jour et par serveur, pas les admins, pas ceux qui refusent le suivi) */
+async function loadViews() {
+  if (!remote) return;
+  const { data } = await sb.from("vues_serveur").select("srv,n");
+  for (const r of data || []) views[r.srv] = Number(r.n);
+  fillServerSelects();
+}
+function countView(id) {
+  if (!sb || !ready || admin || location.hostname !== VIS_SITE || navigator.globalPrivacyControl || navigator.doNotTrack === "1") return;
+  let v; try { v = JSON.parse(localStorage.getItem("freekama-vues")); } catch {} const j = jourParis(); if (v?.j !== j || !Array.isArray(v.s)) v = { j, s: [] };
+  if (v.s.includes(id)) return;
+  v.s.push(id); try { localStorage.setItem("freekama-vues", JSON.stringify(v)); } catch { return; }
+  views[id] = (views[id] || 0) + 1;
+  sb.rpc("compter_vue", { s: id }).then(() => {}, () => {});
 }
 
 /* ---------- mode en ligne (Supabase) : tout le monde lit, les admins écrivent ---------- */
@@ -655,9 +674,11 @@ async function checkAdmin() {
       sb.from("profiles").select("pseudo,avatar").eq("id", user.id).maybeSingle(),
       sb.from("user_data").select("data").eq("user_id", user.id).maybeSingle()]);
     admin = !a.error && a.data.length > 0; profile = p.data || null; sansPseudo = !p.error && !p.data;
-    if (d.data) { const x = d.data.data || {}; for (const k of ["taxe", "cascade", "perime", "fav", "liste", "metiers", "alm", "offr", "vu", "plans", "dispo", "mont"]) if (x[k] !== undefined) prefs[k] = x[k]; if (stuCompte(x.stuffs)) pushAccount(); }
+    if (d.data) { const x = d.data.data || {}; for (const k of ["taxe", "cascade", "perime", "fav", "liste", "metiers", "alm", "offr", "vu", "plans", "dispo", "mont", "srvp"]) if (x[k] !== undefined) prefs[k] = x[k]; if (stuCompte(x.stuffs)) pushAccount(); }
     else if (!d.error) pushAccount();
     if (!admin && !a.error) { prefs.taxe = 2; prefs.perime = 7; }   // réglages réservés aux admins
+    const want = servers.some(x => x.id === prefs.srvp) ? prefs.srvp : "";
+    if (want && want !== prefs.srv) { if (started) await switchServer(want); else prefs.srv = want; }
   } else {
     prefs.taxe = 2; prefs.perime = 7;
     prefs.liste = {}; prefs.dispo = {}; prefs.alm = []; prefs.offr = []; prefs.stuffs = stuLocal();
@@ -668,7 +689,7 @@ async function checkAdmin() {
 }
 function pushAccount() {
   clearTimeout(acctT);
-  const uid = user?.id, data = { taxe: prefs.taxe, cascade: prefs.cascade, perime: prefs.perime, fav: prefs.fav, liste: prefs.liste, metiers: prefs.metiers, alm: prefs.alm, offr: prefs.offr, vu: prefs.vu, stuffs: prefs.stuffs, plans: prefs.plans, dispo: prefs.dispo, mont: prefs.mont };
+  const uid = user?.id, data = { taxe: prefs.taxe, cascade: prefs.cascade, perime: prefs.perime, fav: prefs.fav, liste: prefs.liste, metiers: prefs.metiers, alm: prefs.alm, offr: prefs.offr, vu: prefs.vu, stuffs: prefs.stuffs, plans: prefs.plans, dispo: prefs.dispo, mont: prefs.mont, srvp: prefs.srvp };
   if (!uid) return;
   acctT = setTimeout(async () => {
     const { error } = await sb.from("user_data").upsert({ user_id: uid, data, updated_at: new Date().toISOString() });
@@ -730,7 +751,8 @@ async function connectRemote() {
   if (user && (sansPseudo || retour.recup || retour.google)) history.replaceState(null, "", location.pathname + "#connexion");
   route();
   sb.auth.onAuthStateChange((_e, sess) => { if ((sess?.user?.id || null) !== (user?.id || null)) checkAdmin().then(() => { if (sansPseudo) location.hash = "#connexion"; route(); }); });
-  await loadPrices(); updateNav();
+  await loadPrices(); updateNav(); started = true;
+  loadViews().then(() => countView(prefs.srv));
   setInterval(async () => { if ((document.hidden && !(canNotify() && prefs.fav.length)) || pend.size) return; try { await fetchPrices(lastU); checkAlerts(true); refresh(); } catch {} }, 90000);
   // retour sur l'onglet : on relit le compte, pour ne pas écraser ce qui a été coché sur un autre appareil
   document.addEventListener("visibilitychange", async () => {
@@ -2533,7 +2555,7 @@ async function copyName(id) {
   clearTimeout(b.tm); b.tm = setTimeout(() => { b.innerHTML = COPIE; b.classList.remove("fait"); b.title = "Copier le nom"; }, 2000);
 }
 let admOnglet = "verif";
-const admTabs = () => el("div", { className: "seg", style: "margin-bottom:14px" }, ...[["verif", "Prix à vérifier"], ["manque", "Prix à relever"], ["freq", "Fréquentation"]].map(([k, t]) => {
+const admTabs = () => el("div", { className: "seg", style: "margin-bottom:14px" }, ...[["verif", "Prix à vérifier"], ["manque", "Prix à relever"], ["freq", "Fréquentation"], ["maj", "Mises à jour"]].map(([k, t]) => {
   const b = el("button", { type: "button", textContent: t, className: admOnglet === k ? "on" : "", onclick: () => { admOnglet = k; adminView(); } }); b.setAttribute("aria-pressed", admOnglet === k); return b;
 }));
 /* Prix absents, du plus utile au moins utile : plans de métier faussés, puis crafts qu'un seul prix suffit à compléter.
@@ -2600,6 +2622,7 @@ function releverView() {
 function adminView() {
   if (admOnglet === "manque") return releverView();
   if (admOnglet === "freq") return freqView();
+  if (admOnglet === "maj") return majView();
   const box = el("div"), done = new Map();   // id -> { old, now } : lignes traitées pendant cette visite
   let srv = prefs.srv, order = [], max = 50;
   const F = {
@@ -2693,6 +2716,19 @@ async function freqView() {
     el("section", { className: "panel" }, el("div", { className: "frh" }, el("h3", { textContent: "Visites par jour" }), el("span", { className: "sub", textContent: `maximum : ${num(mx > 1 || som(30) ? mx : 0)}` })), barres, el("div", { className: "frx sub" }, el("span", { textContent: jours[0].t }), el("span", { textContent: jours[15].t }), el("span", { textContent: "aujourd'hui" })), dit),
     el("h2", { className: "frt", textContent: "Comptes" }), el("div", { className: "facts" }, fact(d.comptes, "comptes en tout"), fact(d.comptes7, "nouveaux sur 7 jours"), fact(d.comptes30, "nouveaux sur 30 jours")),
     el("section", { className: "panel" }, el("h3", { textContent: "Pages les plus ouvertes sur 30 jours" }), pages.length ? el("ul", { className: "frp" }, ...pages.map(([k, n]) => { const i = el("i"); i.style.width = n / pm * 100 + "%"; return el("li", {}, el("span", { textContent: VIS_PAGES[k] }), el("span", { className: "fr1" }, i), el("b", { textContent: num(n) })); })) : el("p", { className: "sub", textContent: "Les pages apparaîtront ici dès les premières visites." })));
+}
+/* ---------- suivi des serveurs : ceux qu'il faut mettre à jour en premier ---------- */
+async function majView() {
+  const box = el("div", {}, el("p", { className: "sub", role: "status", textContent: "Chargement…" }));
+  app.replaceChildren(el("div", { className: "head" }, el("div", {}, el("h1", { textContent: "Mises à jour des serveurs" }), el("p", { textContent: "Les serveurs dont la dernière mise à jour des prix est la plus ancienne sont en haut." }))), admTabs(), box, credit());
+  refresh = () => {};
+  const { data, error } = await sb.rpc("etat_serveurs"); if (!box.isConnected) return;
+  if (error || !data) { box.replaceChildren(el("p", { className: "old", textContent: "Le suivi n'a pas pu être chargé." }), el("button", { type: "button", textContent: "Réessayer", onclick: majView })); return; }
+  const jours = d => d ? Math.floor((Date.now() - new Date(d)) / 864e5) : null;
+  const quand = d => { const j = jours(d); return j === null ? "Aucun prix" : j <= 0 ? "Mis à jour aujourd'hui" : j === 1 ? "Mis à jour hier" : `Mis à jour il y a ${j} jours`; };
+  box.replaceChildren(el("ul", { className: "frp" }, ...data.map(r => { const j = jours(r.derniere), c = j === null || j >= 14 ? "hot" : j >= 7 ? "xp" : "";
+    return el("li", { className: "majl" }, el("a", { href: "#prix", onclick: () => { if (r.srv !== prefs.srv) switchServer(r.srv); }, textContent: r.nom }),
+      el("span", { className: c, textContent: quand(r.derniere) }), el("span", { className: "sub", textContent: `${num(r.sur7)} prix modifiés sur 7 jours · ${num(r.n)} au total` })); })));
 }
 /* ---------- petit bouton « copier le nom » à côté de chaque objet ---------- */
 function addCopy(root) {
@@ -4285,6 +4321,10 @@ function accesPanel() {
 }
 function profileView() {
   const msg = el("p", { className: "sub", role: "status" });
+  const sel = el("select", { id: "srvp" }, el("option", { value: "", textContent: "Aucun (le dernier serveur consulté)" }), ...servers.map(x => el("option", { value: x.id, textContent: x.nom })));
+  sel.value = prefs.srvp || "";
+  sel.onchange = () => { prefs.srvp = sel.value; savePrefs(); msg.textContent = sel.value ? "Serveur principal : " + srvName(sel.value) + ". Il s'affichera à chaque connexion." : "Serveur principal retiré."; };
+  const prefPanel = el("section", { className: "panel set" }, el("h2", { textContent: "Mes préférences" }), el("label", {}, "Serveur principal", sel));
   const head = el("section", { className: "panel prof" });
   const drawHead = () => {
     const file = el("input", { type: "file", accept: "image/*", id: "newphoto", hidden: true });
@@ -4315,7 +4355,7 @@ function profileView() {
   };
   const rec = retour.recup, acces = accesPanel(), esp = () => el("div", { style: "height:16px" });
   if (rec) pwForm.querySelector("h2").textContent = "Choisis ton nouveau mot de passe";
-  app.replaceChildren(el("h1", { textContent: "Mon compte" }), el("div", { style: "height:12px" }), ...(rec ? [pwForm, msg, esp()] : []), head, esp(), jobsPanel(), esp(), cal, esp(), ...(acces ? [acces, esp()] : []), ...(rec ? [] : [pwForm, msg]),
+  app.replaceChildren(el("h1", { textContent: "Mon compte" }), el("div", { style: "height:12px" }), ...(rec ? [pwForm, msg, esp()] : []), head, esp(), prefPanel, esp(), jobsPanel(), esp(), cal, esp(), ...(acces ? [acces, esp()] : []), ...(rec ? [] : [pwForm, msg]),
     el("div", { style: "height:16px" }), el("button", { className: "main", type: "button", textContent: "Se déconnecter", onclick: quitter }),
     admin ? adminPanel() : null, credit());
 }

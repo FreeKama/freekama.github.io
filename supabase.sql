@@ -120,10 +120,10 @@ create trigger nouveau_profil after insert on auth.users for each row execute fu
 -- Serveurs de départ (les admins peuvent en ajouter ou retirer dans l'application)
 insert into public.serveurs (id, nom, ordre) values
   ('salar','Salar',10), ('brial','Brial',20), ('rafal','Rafal',30), ('dakal','Dakal',40), ('kourial','Kourial',50),
-  ('mikhal','Mikhal',60), ('hell-mina','Hell Mina',70), ('tylezia','Tylezia',80), ('imagiro','Imagiro',90), ('draconiros','Draconiros',100)
+  ('mikhal','Mikhal',60), ('hell-mina','Hell Mina',70), ('tylezia','Tylezia',80), ('imagiro','Imagiro',90), ('draconiros','Draconiros',100), ('oukram','Oukram',110), ('tal-kasha','Tal Kasha',120)
 on conflict (id) do update set nom = excluded.nom, ordre = excluded.ordre;
 -- retire les anciens serveurs de test qui n'ont aucun prix
-delete from public.serveurs s where s.id in ('tal-kasha','mikhal-1','mikhal-2','ombre')
+delete from public.serveurs s where s.id in ('mikhal-1','mikhal-2','ombre')
   and not exists (select 1 from public.prix_serveur p where p.srv = s.id);
 
 -- Chat par serveur (3.0) : tout le monde lit, il faut un compte pour écrire.
@@ -300,3 +300,34 @@ begin
 end $$;
 revoke all on function public.frequentation() from public, anon;
 grant execute on function public.frequentation() to authenticated;
+
+-- Vues par serveur (une par appareil, par jour et par serveur), affichées dans le menu des serveurs
+create table if not exists public.vues_serveur (
+  srv text primary key references public.serveurs(id) on delete cascade,
+  n bigint not null default 0
+);
+alter table public.vues_serveur enable row level security;
+revoke all on public.vues_serveur from anon, authenticated;
+grant select on public.vues_serveur to anon, authenticated;
+drop policy if exists "vues lecture" on public.vues_serveur;
+create policy "vues lecture" on public.vues_serveur for select to anon, authenticated using (true);
+create or replace function public.compter_vue(s text) returns void
+language sql security definer set search_path = public as $$
+  insert into public.vues_serveur (srv, n) select id, 1 from public.serveurs where id = s
+  on conflict (srv) do update set n = public.vues_serveur.n + 1;
+$$;
+revoke all on function public.compter_vue(text) from public;
+grant execute on function public.compter_vue(text) to anon, authenticated;
+
+-- Suivi admin : dernière mise à jour des prix de chaque serveur
+create or replace function public.etat_serveurs() returns table (srv text, nom text, n bigint, sur7 bigint, derniere timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'reserve aux administrateurs'; end if;
+  return query
+    select s.id, s.nom, count(p.id), count(p.id) filter (where p.u > now() - interval '7 days'), max(p.u)
+    from public.serveurs s left join public.prix_serveur p on p.srv = s.id
+    group by s.id, s.nom, s.ordre order by max(p.u) asc nulls first, s.ordre;
+end $$;
+revoke all on function public.etat_serveurs() from public, anon;
+grant execute on function public.etat_serveurs() to authenticated;
