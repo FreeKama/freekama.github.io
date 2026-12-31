@@ -288,7 +288,7 @@ button.fait{background:var(--plus-bg);border-color:var(--plus);color:var(--plus)
 @media (max-width:560px){.prow .p .sub{display:block;max-width:100px;white-space:normal;margin-left:auto}}.goog{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;border:1px solid #747775;font-weight:600;min-height:44px}.goog:hover{background:#f2f2f2;color:#1f1f1f}.goog svg{flex:none}
 .ou{display:flex;align-items:center;gap:12px;color:var(--mute);font-size:13px}.ou::before,.ou::after{content:"";flex:1;height:1px;background:var(--line)}
 .set p:empty{display:none}.lien{background:none;border:0;padding:6px 0;color:var(--gold-text);text-decoration:underline;justify-self:start;align-self:start;font-weight:500}
-.moy{font-size:12px;color:var(--mute)}.gain.douteux{color:var(--minus);background:var(--minus-bg);display:inline-block}.alp{display:block;color:var(--minus);font-size:13px;font-weight:700}
+.moy{font-size:12px;color:var(--mute)}.price.estime .moy{display:none}.age.est,.estx{color:var(--gold)}.estx{margin:6px 0 0;font-size:14px}.moyl:empty{display:none}.moyl{display:block;margin-bottom:8px}.gain.douteux{color:var(--minus);background:var(--minus-bg);display:inline-block}.alp{display:block;color:var(--minus);font-size:13px;font-weight:700}
 .diff.louche{background:var(--minus-bg);color:var(--minus);border:1.5px solid var(--minus)}.diff .alx{margin:8px 0 0;font-weight:600}
 .cpn{display:inline-grid;place-items:center;width:28px;height:28px;padding:0;margin:-4px 0 -4px 4px;border:0;background:none;color:var(--mute);vertical-align:middle;border-radius:6px}.cpn .i{width:16px;height:16px}.cpn:hover{color:var(--gold-text);background:var(--line)}.cpn.fait{color:var(--plus)}h1 .cpn{width:36px;height:36px}h1 .cpn .i{width:20px;height:20px}
 [hidden],label.chk[hidden]{display:none!important}
@@ -470,7 +470,7 @@ h2.frt{margin:26px 0 12px}.frh{display:flex;justify-content:space-between;align-
 
 <div class="shell">
   <nav class="nav" id="nav" aria-label="Menu">
-    <a class="logo" href="#accueil"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#1c2737"/><circle cx="256" cy="256" r="184" fill="#ffc53d"/><path d="M192 154V358M196 284L322 164M244 246L326 358" fill="none" stroke="#2a1d00" stroke-width="46"/><path d="M256 158H330V232" fill="none" stroke="#2a1d00" stroke-width="40"/></svg><span>Free<b>Kama</b><span class="ver">v4.7</span></span></a>
+    <a class="logo" href="#accueil"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#1c2737"/><circle cx="256" cy="256" r="184" fill="#ffc53d"/><path d="M192 154V358M196 284L322 164M244 246L326 358" fill="none" stroke="#2a1d00" stroke-width="46"/><path d="M256 158H330V232" fill="none" stroke="#2a1d00" stroke-width="40"/></svg><span>Free<b>Kama</b><span class="ver">v4.8</span></span></a>
     <label class="srvbox">Serveur<select class="srvsel" id="srvnav" aria-label="Serveur de jeu"></select></label>
     <div class="links">
       <a href="#accueil" data-r="accueil"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Accueil</a>
@@ -544,7 +544,40 @@ let sb = null, remote = false, ready = false, admin = false, user = null, profil
 let db = null, shards = new Set(), queue = Promise.resolve(), loaded = false, memo = new Map(), unsub = [], dbTimer = 0;
 const LS = "freekama-prix", LP = "freekama-prefs", LV = "freekama-serveurs";
 const lsKey = () => LS + "-" + prefs.srv;
-const price = id => prices[id]?.p || 0;
+/* Prix manquants : moyenne des prix relevés sur les serveurs du même type, si le serveur a déjà MOY_MIN prix.
+   Rien n'est écrit dans la base : un prix relevé remplace aussitôt l'estimation. */
+const TYPES_SRV = [["salar", "rafal", "brial"], ["dakal", "kourial", "mikhal"], ["oukram", "imagiro", "hell-mina", "tylezia", "tal-kasha"], ["draconiros"]], MOY_MIN = 2000;
+const moy = {};   // id -> {p, s} : moyenne et serveurs qui ont servi à la calculer
+let sansMoy = false;
+const releve = id => prices[id]?.p || 0;
+const price = id => releve(id) || (sansMoy ? 0 : moy[id]?.p || 0);
+const estim = id => !sansMoy && !releve(id) && !!moy[id];
+const env = e => e ? "≈ " : "";
+/* calcule avec les seuls prix relevés : alertes, vérification et saisie des admins */
+function reel(fn) { if (sansMoy) return fn(); sansMoy = true; bump(); try { return fn(); } finally { sansMoy = false; bump(); } }
+const viderMoy = () => { for (const k of Object.keys(moy)) delete moy[k]; };
+const etNoms = l => l.length > 1 ? l.slice(0, -1).join(", ") + " et " + l[l.length - 1] : l[0];
+const estimText = id => { const s = moy[id].s.map(srvName); return s.length > 1 ? "Estimé : moyenne des serveurs " + etNoms(s) : "Estimé : prix du serveur " + s[0]; };
+const nbEstim = () => Object.keys(moy).filter(id => items.has(+id) && estim(id)).length;
+const moyLegende = () => Object.keys(moy).length ? `≈ : calculé avec des prix estimés. Les prix jamais relevés sur ${srvName(prefs.srv)} sont remplacés par la moyenne des serveurs du même type (${[...new Set(Object.values(moy).flatMap(v => v.s))].map(srvName).join(", ")}).` : "";
+const drawMoy = () => { for (const n of document.querySelectorAll(".moyl")) n.textContent = moyLegende(); };
+async function loadMoy() {
+  const s = prefs.srv, autres = (TYPES_SRV.find(g => g.includes(s)) || []).filter(x => x !== s && servers.some(v => v.id === x));
+  if (!autres.length || Object.values(prices).filter(v => v.p > 0).length < MOY_MIN) return;
+  const lus = await Promise.all(autres.map(async a => {
+    const l = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await sb.from("prix_serveur").select("id,p").eq("srv", a).gt("p", 0).order("id").range(from, from + 999);
+      if (error) throw error;
+      l.push(...data); if (data.length < 1000) return [a, l];
+    }
+  }));
+  if (s !== prefs.srv) return;
+  viderMoy();
+  for (const [a, l] of lus) for (const r of l) { const m = moy[r.id] ||= { t: 0, s: [] }; m.t += Number(r.p); m.s.push(a); }
+  for (const m of Object.values(moy)) m.p = Math.round(m.t / m.s.length * 100) / 100;
+  bump();
+}
 const say = t => { $("#etat").textContent = t; };
 const memoAll = new Map();   // coûts en cascade sans tenir compte des niveaux de métier
 const bump = () => { memo.clear(); memoAll.clear(); };
@@ -720,11 +753,12 @@ async function loadPrices() {
   for (const f of unsub) f?.(); unsub = [];
   loaded = false; lastU = ""; shards = new Set();
   for (const k of Object.keys(prices)) delete prices[k];
-  bump();
+  viderMoy(); drawMoy(); bump();
   if (remote) {
     try { await fetchPrices(); backup(); say(""); }
     catch { readPrices(); say("Connexion au serveur impossible : derniers prix connus affichés."); }
-    loaded = true; bump(); checkAlerts(true); refresh(); return;
+    loaded = true; bump(); checkAlerts(true); refresh();
+    loadMoy().then(() => { drawMoy(); refresh(); }, () => say("Les prix estimés n'ont pas pu être chargés.")); return;
   }
   if (db) {
     const c = dbColl();
@@ -793,7 +827,7 @@ async function connect() {
 
 /* touch : met à jour la date même si le prix est identique (prix revu à l'écran) */
 function savePrice(id, p, touch = false) {
-  if (price(id) === p && !(touch && prices[id])) return;
+  if (releve(id) === p && !(touch && prices[id])) return;
   if (needAdmin()) return;
   const v = { p, t: Date.now(), k: prices[id]?.k };
   prices[id] = v; bump(); checkAlerts(true);
@@ -824,7 +858,7 @@ function parsePrice(s) {
 }
 function ageText(id) {
   const v = prices[id];
-  if (!v || !v.p) return "Prix jamais renseigné";
+  if (!v || !v.p) return estim(id) ? estimText(id) : "Prix jamais renseigné";
   const d = Math.floor((Date.now() - v.t) / DAY);
   return d <= 0 ? "Relevé aujourd'hui" : d === 1 ? "Relevé hier" : `Relevé il y a ${d} jours`;
 }
@@ -839,32 +873,32 @@ function setLock(id, on) {
 }
 
 /* ---------- coûts, taxe, craft en cascade ---------- */
-const cost = id => prefs.cascade ? casc(id, false) : { c: price(id) || null, how: price(id) ? "achat" : null };
+const cost = id => prefs.cascade ? casc(id, false) : { c: price(id) || null, how: price(id) ? "achat" : null, e: estim(id) };   // e : repose sur un prix estimé
 /* le moins cher entre achat et craft ; all = true : comme si tous les métiers étaient au niveau */
 function casc(id, all, stack = new Set()) {
   const cache = all ? memoAll : memo;
   if (cache.has(id)) return cache.get(id);
   const buy = price(id), rec = DATA.recettes[id];
-  let best = { c: buy || null, how: buy ? "achat" : null };
+  let best = { c: buy || null, how: buy ? "achat" : null, e: estim(id) };
   if (rec && !stack.has(id) && (all || canCraft(id))) {
     stack.add(id);
-    let sum = 0, ok = true;
-    for (const [ing, q] of rec) { const r = casc(ing, all, stack); if (r.c === null) { ok = false; break; } sum += r.c * q; }
+    let sum = 0, ok = true, e = false;
+    for (const [ing, q] of rec) { const r = casc(ing, all, stack); if (r.c === null) { ok = false; break; } sum += r.c * q; e ||= r.e; }
     stack.delete(id);
-    if (ok && (best.c === null || sum < best.c)) best = { c: sum, how: "craft" };
+    if (ok && (best.c === null || sum < best.c)) best = { c: sum, how: "craft", e };
   }
   cache.set(id, best);
   return best;
 }
 function craftSum(id, all) {
-  let c = 0, m = 0;
-  for (const [ing, q] of DATA.recettes[id]) { const r = casc(ing, all); if (r.c === null) m++; else c += r.c * q; }
-  return { c, m };
+  let c = 0, m = 0, e = 0;
+  for (const [ing, q] of DATA.recettes[id]) { const r = casc(ing, all); if (r.c === null) m++; else c += r.c * q; if (r.e) e++; }
+  return { c, m, e };
 }
 function craftCost(id) {
-  let c = 0, m = 0;
-  for (const [ing, q] of DATA.recettes[id]) { const r = cost(ing); if (r.c === null) m++; else c += r.c * q; }
-  return { c, m };
+  let c = 0, m = 0, e = 0;
+  for (const [ing, q] of DATA.recettes[id]) { const r = cost(ing); if (r.c === null) m++; else c += r.c * q; if (r.e) e++; }
+  return { c, m, e };
 }
 function calc(id) {
   const sale = price(id), cc = craftCost(id);
@@ -872,13 +906,14 @@ function calc(id) {
   const gain = complete ? sale - tax - cc.c : null;
   /* vente et craft trop éloignés : un des prix est sans doute faux. rang = bénéfice utilisé pour classer */
   const x = complete && cc.c > 0 ? sale / cc.c : 1, douteux = x >= ECART || x <= 1 / ECART ? x : 0;
-  return { sale, tax, cost: cc.c, missing: cc.m, complete, gain, pct: complete && cc.c > 0 ? gain / cc.c * 100 : null, douteux, rang: douteux ? null : gain };
+  return { es: estim(id), ec: cc.e, est: estim(id) || cc.e > 0, sale, tax, cost: cc.c, missing: cc.m, complete, gain, pct: complete && cc.c > 0 ? gain / cc.c * 100 : null, douteux, rang: douteux ? null : gain };
 }
 const ECART = 5;
 const ecartText = c => { const k = c.douteux >= 1 ? c.douteux : 1 / c.douteux, n = k >= 10 ? num(k) : (Math.floor(k * 10) / 10).toLocaleString("fr-FR"); return c.douteux >= 1 ? `la vente est ${n} fois plus chère que le craft` : `le craft est ${n} fois plus cher que la vente`; };
 const alertePrix = c => c.douteux ? el("span", { className: "alp", textContent: "⚠ Prix douteux", title: "Attention : " + ecartText(c) }) : null;
 const tone = g => g > 0 ? "plus" : g < 0 ? "minus" : "zero";
-const badge = c => c.douteux ? el("span", { className: "gain douteux", textContent: "⚠ Prix douteux", title: "Attention : " + ecartText(c) }) : c.complete ? el("span", { className: "gain " + tone(c.gain), textContent: signed(c.gain) }) : null;
+const badge = c => c.douteux ? el("span", { className: "gain douteux", textContent: "⚠ Prix douteux", title: "Attention : " + ecartText(c) }) : c.complete ? el("span", { className: "gain " + tone(c.gain), textContent: env(c.est) + signed(c.gain), title: c.est ? "Calculé avec des prix estimés" : "" }) : null;
+const moyLab = id => estim(id) ? "Prix estimé " : "Prix moyen ";
 const sub = it => `${DATA.types[it.type]} · niv. ${it.level}`;
 function hintFor(ing) {
   if (!prefs.cascade || !DATA.recettes[ing]) return "";
@@ -905,7 +940,7 @@ function tile(it, c) {
     el("a", { className: "tl", href: "#objet-" + it.id }, icon(it.id, 64),
       el("span", { className: "name", textContent: it.name }),
       el("span", { className: "sub", textContent: sub(it) }),
-      el("span", { className: "sub", textContent: c.sale ? "Prix moyen " + kamas(c.sale) : "Pas de prix" }),
+      el("span", { className: "sub", textContent: c.sale ? moyLab(it.id) + kamas(c.sale) : "Pas de prix" }),
       craftTag(it.id), badge(c)),
     starBtn(it.id));
 }
@@ -918,14 +953,14 @@ const cascadeBox = () => {
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
 
 /* ---------- champ de prix (avec « Garder mon prix ») ---------- */
-const fieldValue = id => num(price(id));
+const fieldValue = id => estim(id) ? "" : num(price(id));   // admin : l'estimation reste en gris, elle n'est jamais enregistrée
 function updFields(ids) {
   for (const id of ids) {
     const f = $("#p" + id);
     if (f?.tagName === "STRONG") { f.textContent = price(id) ? kamas(price(id)) : "Pas de prix"; f.className = price(id) ? "" : "none"; }
-    else if (f && f !== document.activeElement && !f.nextSibling.textContent) f.value = fieldValue(id);
+    else if (f) { f.placeholder = estim(id) ? "≈ " + num(price(id)) : ""; if (f !== document.activeElement && !f.nextSibling.textContent) f.value = fieldValue(id); }
     const a = $("#a" + id);
-    if (a) { a.textContent = ageText(id); a.className = "age" + (stale(id) ? " old" : ""); }
+    if (a) { a.textContent = ageText(id); a.className = "age" + (stale(id) ? " old" : estim(id) ? " est" : ""); a.parentElement?.classList.toggle("estime", estim(id)); }
     const k = $("#k" + id);
     if (k) k.checked = isLocked(id);
   }
@@ -1074,7 +1109,7 @@ function metierView(j) {
             el("td", { className: "n", textContent: it.level }),
             real && el("td", { className: "n xp", textContent: can ? num(xp) : "—" }),
             real && el("td", { className: "n", textContent: n === null ? "—" : num(n) }),
-            el("td", { className: "n", textContent: c.missing ? `${c.missing} prix manquant${c.missing > 1 ? "s" : ""}` : kamas(c.cost) }),
+            el("td", { className: "n", textContent: c.missing ? `${c.missing} prix manquant${c.missing > 1 ? "s" : ""}` : env(c.ec) + kamas(c.cost) }),
             el("td", { className: "n" }, badge(c) || "—"),
             real && el("td", { className: "n", textContent: kxp === null ? "—" : signed(kxp) }));
         })))) : "");
@@ -1094,7 +1129,7 @@ function priceRow(it) {
   const p = price(it.id);
   return el("a", { className: "prow", href: "#objet-" + it.id }, icon(it.id, 48),
     el("span", {}, el("div", { className: "name", textContent: it.name }), el("div", { className: "sub", textContent: sub(it) }), DATA.recettes[it.id] ? alertePrix(calc(it.id)) : null),
-    el("span", { className: "p" }, el("b", { className: p ? "" : "none", textContent: p ? kamas(p) : "Pas de prix" }), p ? el("span", { className: "sub" + (stale(it.id) ? " old" : ""), textContent: "prix moyen · " + ageText(it.id).replace("Relevé ", "") }) : null));
+    el("span", { className: "p" }, el("b", { className: p ? "" : "none", textContent: p ? kamas(p) : "Pas de prix" }), p ? el("span", { className: "sub" + (stale(it.id) ? " old" : ""), textContent: estim(it.id) ? ageText(it.id) : "prix moyen · " + ageText(it.id).replace("Relevé ", "") }) : null));
 }
 function priceView() {
   let limit = 60;
@@ -1124,7 +1159,8 @@ function priceView() {
     const res = priceF.known ? found.filter(it => price(it.id)) : found, hidden = found.length - res.length;
     const by = { nom: (a, b) => a.name.localeCompare(b.name, "fr"), cher: (a, b) => price(b.id) - price(a.id), bas: (a, b) => (price(a.id) || Infinity) - (price(b.id) || Infinity) || 0, recent: (a, b) => (prices[b.id]?.t || 0) - (prices[a.id]?.t || 0) };
     res.sort(by[priceF.sort]);
-    count.textContent = !loaded ? "Chargement des prix…" : res.length ? `${num(res.length)} prix` + (hidden ? ` · ${num(hidden)} objets sans prix masqués` : "")
+    const nEst = res.filter(it => estim(it.id)).length;
+    count.textContent = !loaded ? "Chargement des prix…" : res.length ? `${num(res.length)} prix` + (nEst ? `, dont ${num(nEst)} estimés` : "") + (hidden ? ` · ${num(hidden)} objets sans prix masqués` : "")
       : hidden ? `Aucun prix relevé pour cette recherche (${num(hidden)} objets sans prix). Décoche « Avec un prix seulement » pour les voir.` : "Aucun objet ne correspond. Vérifie l'orthographe ou change de catégorie.";
     if (loaded && res.length && !priceF.known) count.textContent = `${num(res.length)} objets`;
     listEl.replaceChildren(...res.slice(0, limit).map(priceRow));
@@ -1260,7 +1296,7 @@ function monPlanPanel(list, lv, goal, redo, plans) {
     return el("div", { className: "mprow" + (r.ko ? " off" : "") }, el("a", { className: "who", href: "#objet-" + r.it.id }, icon(r.it.id, 44), el("span", {}, el("div", { className: "name", textContent: r.it.name }), el("div", { className: r.ko ? "old" : "sub", textContent: r.ko ? `Il faut être niveau ${r.it.level}, tu seras ${r.from}` : r.xp ? `niveau ${r.from}${r.to > r.from ? " → " + r.to : ""}` : "Ne donne plus d'XP à ce niveau" }))),
       el("div", { className: "acts" }, n, vise && vise !== r.n && vise <= 5000 ? el("button", { type: "button", title: `${num(vise)} crafts pour arriver au niveau ${goal}`, textContent: `Jusqu'au ${goal}`, onclick: () => garde(et.map((e, i) => i === k ? [e[0], vise] : e)) }) : ""),
       el("div", { className: "mpxp" }, el("b", { className: "xp", textContent: r.ko ? "0 XP" : `+${num(r.xp)} XP` }), el("div", { className: "sub", textContent: r.ko ? "" : `${r.g0 === r.g1 ? num(r.g0) : `${num(r.g0)} → ${num(r.g1)}`} par craft` })),
-      el("div", { className: "mpk" }, el("div", { textContent: r.ko ? "Pas compté" : r.c.missing ? "prix manquant" : "Coût : " + kamas(r.c.cost * r.n) }), el("div", { className: "sub", textContent: r.ko ? "" : r.sale ? "Revente : " + kamas(r.sale) : "Revente inconnue" })),
+      el("div", { className: "mpk" }, el("div", { textContent: r.ko ? "Pas compté" : r.c.missing ? "prix manquant" : "Coût : " + env(r.c.ec) + kamas(r.c.cost * r.n) }), el("div", { className: "sub", textContent: r.ko ? "" : r.sale ? "Revente : " + env(r.c.es) + kamas(r.sale) : "Revente inconnue" })),
       el("div", { className: "acts fin" }, b("↑", "Monter", monte(-1), !k), b("↓", "Descendre", monte(1), k === et.length - 1), b("✕", "Retirer", () => garde(et.filter((_, i) => i !== k)))));
   };
   const liste = el("button", { type: "button", className: "main", textContent: "Ajouter mon plan à ma liste", disabled: !q.ok.length });
@@ -1354,7 +1390,7 @@ function checkAlerts(fire) {
   const s = prefs.srv, old = al.etat[s] || {}, now = {}, fresh = [];
   for (const id of prefs.fav) {
     if (!DATA.recettes[id]) continue;
-    const c = calc(id); now[id] = c.complete && c.gain > 0 && !c.douteux ? 1 : 0;
+    const c = reel(() => calc(id)); now[id] = c.complete && c.gain > 0 && !c.douteux ? 1 : 0;   // jamais d'alerte sur une estimation
     if (fire && old[id] === 0 && now[id]) fresh.push(id);
   }
   al.etat[s] = now;
@@ -1444,7 +1480,7 @@ function offrSection(redraw) {
     el("div", { className: "bar", style: "margin:10px 0 0" }, ...offrMonths().map(m => el("button", { type: "button", textContent: "Retirer " + monthName(m), onclick: () => { prefs.offr = prefs.offr.filter(x => x !== m); savePrefs(); redraw(); } }))),
     el("div", { className: "tblw" }, el("table", { className: "tbl" }, el("tbody", {}, ...days.map(([d, e]) => { const c = cost(e[1]).c;
       return el("tr", {}, el("td", {}, el("a", { className: "who", href: "#objet-" + e[1] }, icon(e[1], 36), el("span", {}, el("span", { className: "name", textContent: `${e[2]} × ${e[8]}` }), el("div", { className: "sub", textContent: longDate(d).replace(/ \d{4}$/, "") })))),
-        el("td", { className: "n", textContent: c === null ? "prix manquant" : kamas(c * e[2]) })); })))));
+        el("td", { className: "n", textContent: c === null ? "prix manquant" : env(cost(e[1]).e) + kamas(c * e[2]) })); })))));
 }
 
 /* ---------- chat du serveur ---------- */
@@ -1475,7 +1511,7 @@ function shareItem(id) {
 }
 function chatItem(id) {
   const it = items.get(id), p = price(id);
-  return el("a", { className: "citem", href: "#objet-" + id }, icon(id, 44), el("span", {}, el("div", { className: "name", textContent: it.name }), el("div", { className: "sub", textContent: p ? "Prix moyen " + kamas(p) : "Pas de prix" })),
+  return el("a", { className: "citem", href: "#objet-" + id }, icon(id, 44), el("span", {}, el("div", { className: "name", textContent: it.name }), el("div", { className: "sub", textContent: p ? moyLab(id) + kamas(p) : "Pas de prix" })),
     DATA.recettes[id] ? badge(calc(id)) : null);
 }
 function chatView() {
@@ -1608,8 +1644,8 @@ function treeView(root) {
     const line = (a, v, best) => el("div", { className: best ? "best" : "" }, a + " ", el("b", { textContent: v }));
     det.replaceChildren(icon(t.id, 52), el("div", { className: "tn" }, el("div", { className: "name", textContent: `${num(t.qty)} × ${it.name}` }),
         el("div", { className: f.ok ? "peux" : "sub", textContent: !f.rec ? "Ressource à acheter ou récolter" : !f.ok ? jobNeed(t.id) + " requis" : "Tu peux le crafter" + (jobReal(jobOf(t.id)) ? ` (${jobNeed(t.id)})` : "") + (f.make || !t.up.length ? "" : ", mais l'achat revient moins cher") })),
-      el("div", { className: "tp" }, line(t.up.length ? "Achat" : "Vente", f.buy ? kamas(f.buy * t.qty) : "sans prix", t.up.length && !f.make && f.buy),
-        f.rec ? line("Craft", f.cr.m ? miss(f.cr.m) : kamas(f.cr.c * t.qty), f.make && !f.cr.m) : ""),
+      el("div", { className: "tp" }, line(t.up.length ? "Achat" : "Vente", f.buy ? env(estim(t.id)) + kamas(f.buy * t.qty) : "sans prix", t.up.length && !f.make && f.buy),
+        f.rec ? line("Craft", f.cr.m ? miss(f.cr.m) : env(f.cr.e) + kamas(f.cr.c * t.qty), f.make && !f.cr.m) : ""),
       t.up.length ? el("a", { className: "btn", href: "#objet-" + t.id, textContent: "Ouvrir la fiche" }) : "");
     const path = new Set(); for (let k = t.up.length; k >= 0; k--) path.add([...t.up, t.id].slice(0, k + 1).join("-"));
     if (t.line) path.add(t.line);
@@ -1662,7 +1698,7 @@ function treeView(root) {
       }
       const b = el("button", { type: "button", className: `tnode ${f.cls}${k.up.length ? "" : " fin"}`, title: it.name }, el("span", { className: "tbox" }, icon(k.id, k.up.length ? 50 : 64), el("span", { className: "tq", textContent: num(k.qty) })),
         treeF.noms ? el("span", { className: "tnom", textContent: it.name }) : null,
-        treeF.prix ? el("span", { className: "tprix", textContent: f.make && !f.cr.m ? kamas(f.cr.c * k.qty) : f.buy ? kamas(f.buy * k.qty) : f.rec && !f.cr.m ? kamas(f.cr.c * k.qty) : "sans prix" }) : null);
+        treeF.prix ? el("span", { className: "tprix", textContent: f.make && !f.cr.m ? env(f.cr.e) + kamas(f.cr.c * k.qty) : f.buy ? env(estim(k.id)) + kamas(f.buy * k.qty) : f.rec && !f.cr.m ? env(f.cr.e) + kamas(f.cr.c * k.qty) : "sans prix" }) : null);
       b.dataset.k = k.key; b.style.left = k.ax + "px"; b.style.top = k.ay + "px"; b.style.width = half * 2 + (k.up.length ? 0 : 20) + "px";
       b.setAttribute("aria-label", `${num(k.qty)} ${it.name}, ${f.cls === "res" ? "ressource" : f.ok ? "tu peux le crafter" : jobNeed(k.id) + " requis"}`);
       b.onclick = () => { if (dragged) return; sel = k.key; detail(); };
@@ -1670,7 +1706,7 @@ function treeView(root) {
     }
     stage.replaceChildren(svg, ...boxes, ...joints, ...nodes);
     if (zoom) setZoom(zoom, false);
-    const a = craftSum(root, false), c = craftSum(root, true), show = x => x.m ? miss(x.m) : kamas(x.c * n), lack = {};
+    const a = craftSum(root, false), c = craftSum(root, true), show = x => x.m ? miss(x.m) : env(x.e) + kamas(x.c * n), lack = {};
     const walk = (id, up) => { if (!DATA.recettes[id] || up.includes(id)) return; if (!canCraft(id)) { const j = jobOf(id); lack[j] = Math.max(lack[j] || 0, items.get(id).level); } for (const [i] of DATA.recettes[id]) walk(i, [...up, id]); };
     walk(root, []);
     sum.replaceChildren(el("div", {}, "Cascade à tes niveaux :", el("b", { textContent: show(a) })), el("div", {}, "Avec tous les niveaux :", el("b", { textContent: show(c) })));
@@ -2117,7 +2153,7 @@ function fiche(o) {
   const jet = ([c, lo, hi = lo]) => el("li", { className: hi < 0 || (hi === 0 && lo < 0) ? "neg" : "" }, statIcon("1 " + ([120, 123, 125].includes(c) ? "Dommages" : CAR[c])), el("span", { textContent: CAR[c] }), el("b", { textContent: (lo === hi ? num(lo) : `${num(lo)} à ${num(hi)}`).replace(/-/g, "−") + (CAR_PCT.has(c) ? " %" : "") }));
   const w = o.w, arme = w ? el("div", { className: "farme" }, el("div", { className: "sub", textContent: [`${w[0]} PA`, w[1] ? `${w[1]} % critique (+${w[2]})` : "", w[3] ? `${w[3]} par tour` : "", w[4] ? "deux mains" : ""].filter(Boolean).join(" · ") }), ...w[5].map(([e, a, z, soin]) => el("div", { className: "e" + e, textContent: `${num(a)}${z !== a ? " à " + num(z) : ""} ${soin === 2 ? "soins " : soin ? "vol " : "dégâts "}${ELS[e]}` }))) : "";
   return [el("div", { className: "ftete" }, eqIcon(o, 40), el("span", {}, el("b", { textContent: o.name }), el("span", { className: "sub", textContent: `${lib} · niv. ${o.level}` }))), arme, st.length ? el("ul", { className: "stats" }, ...st.map(jet)) : el("p", { className: "sub", textContent: "Aucune caractéristique." }),
-    s ? el("p", { textContent: `${s.name} (${s.it.length} objets)` }) : "", o.cr && condTxt(o) ? el("p", { className: "old", textContent: "Condition : " + condTxt(o) }) : "", el("p", { className: "sub", textContent: pr ? "Prix : " + kamas(pr) : "Prix inconnu" })];
+    s ? el("p", { textContent: `${s.name} (${s.it.length} objets)` }) : "", o.cr && condTxt(o) ? el("p", { className: "old", textContent: "Condition : " + condTxt(o) }) : "", el("p", { className: "sub", textContent: pr ? (estim(o.id) ? "Prix estimé : " : "Prix : ") + kamas(pr) : "Prix inconnu" })];
 }
 function cacherFiche() { clearTimeout(ficheT); ficheDe = null; if (ficheEl) { if (ficheEl.matches(":popover-open")) ficheEl.hidePopover(); ficheEl.hidden = true; } }
 function montrerFiche(n) {
@@ -2373,7 +2409,7 @@ function stuffEdit(id, lu) {   // lu : stuff de quelqu'un d'autre, en lecture se
   const ligneObjet = (b, k, x, choisi) => {
     const { o } = x, eq0 = pose(b.eq, k, 0), eq1 = pose(b.eq, k, o.id), T0 = totaux(b, b.eq), T1 = totaux(b, eq1), ko = !condOk(b, o, T1, eq1), n = o.set ? nbSets(eq1).get(o.set) : 0, pr = items.has(o.id) ? price(o.id) : 0, act = b.eq[k] === o.id;
     const r = el("button", { type: "button", className: "choix" + (act ? " act" : "") }); r.onclick = () => choisi(o); avecFiche(r, o);
-    r.append(eqIcon(o, 44), el("span", {}, el("b", { textContent: o.name }), el("span", { className: "sub", textContent: ` niv. ${o.level}${o.set ? ` · ${EQ.sets.get(o.set).name} (${n}/${EQ.sets.get(o.set).it.length})` : ""}${pr ? " · " + kamas(pr) : ""}` }), bsC.size && document.querySelector("dialog.bsd") ? el("div", { className: "donne" }, "Donne", ...[...bsC.keys()].map(c => avecLogo(el("span", { textContent: carVal(c, objVal(o, c, b.j === "moy")).replace("+", "") }), c))) : "", act ? el("div", { className: "sub", textContent: "Porté en ce moment" }) : diffTags(T0, T1, b.g), ko ? el("div", { className: "old", textContent: "Condition non remplie : " + condTxt(o) }) : ""));
+    r.append(eqIcon(o, 44), el("span", {}, el("b", { textContent: o.name }), el("span", { className: "sub", textContent: ` niv. ${o.level}${o.set ? ` · ${EQ.sets.get(o.set).name} (${n}/${EQ.sets.get(o.set).it.length})` : ""}${pr ? " · " + env(estim(o.id)) + kamas(pr) : ""}` }), bsC.size && document.querySelector("dialog.bsd") ? el("div", { className: "donne" }, "Donne", ...[...bsC.keys()].map(c => avecLogo(el("span", { textContent: carVal(c, objVal(o, c, b.j === "moy")).replace("+", "") }), c))) : "", act ? el("div", { className: "sub", textContent: "Porté en ce moment" }) : diffTags(T0, T1, b.g), ko ? el("div", { className: "old", textContent: "Condition non remplie : " + condTxt(o) }) : ""));
     return avecOu(r, o.id);
   };
   /* fenêtre de choix d'un objet */
@@ -2484,7 +2520,7 @@ function stuffEdit(id, lu) {   // lu : stuff de quelqu'un d'autre, en lecture se
   /* craft : ce que coûtent les objets du stuff */
   function ongCraft(b) {
     const off = new Set(b.off || []), nb = new Map(); for (const c of CASES) if (b.eq[c[0]]) nb.set(b.eq[c[0]], 1); for (const [i, n] of b.plus || []) nb.set(i, (nb.get(i) || 0) + n);
-    const rows = [...nb].filter(([i]) => DATA.recettes[i] && items.has(i)).map(([i, n]) => { const c = calc(i); return { it: items.get(i), n, on: !off.has(i), p: price(i), miss: c.missing, c: c.missing ? Infinity : c.cost }; }), sans = [...nb.keys()].filter(i => !DATA.recettes[i]).map(i => EQ.m.get(i)?.name).filter(Boolean), t = b.tri || "type";
+    const rows = [...nb].filter(([i]) => DATA.recettes[i] && items.has(i)).map(([i, n]) => { const c = calc(i); return { it: items.get(i), n, on: !off.has(i), p: price(i), ep: estim(i), ec: c.ec, miss: c.missing, c: c.missing ? Infinity : c.cost }; }), sans = [...nb.keys()].filter(i => !DATA.recettes[i]).map(i => EQ.m.get(i)?.name).filter(Boolean), t = b.tri || "type";
     rows.sort((x, y) => STRI[t][1](x, y) || x.it.name.localeCompare(y.it.name, "fr"));
     const sel = rows.filter(x => x.on), all = sel.length === rows.length, known = sel.filter(x => !x.miss), priced = sel.filter(x => x.p), sum = (l, f) => l.reduce((s, x) => s + f(x) * x.n, 0), part = l => l.length < sel.length ? ` (${l.length} sur ${sel.length})` : "";
     const coche = (l, on) => maj(b => { const s = new Set(b.off || []); for (const x of l) if (on) s.delete(x.it.id); else s.add(x.it.id); b.off = [...s]; }), tri = el("select", {}, ...Object.entries(STRI).map(([k, v]) => el("option", { value: k, textContent: v[0] }))); tri.value = t; tri.onchange = () => maj(b => { b.tri = tri.value; });
@@ -2498,12 +2534,12 @@ function stuffEdit(id, lu) {   // lu : stuff de quelqu'un d'autre, en lecture se
       const k = el("input", { type: "checkbox", checked: x.on, className: "coche" }); k.setAttribute("aria-label", "Choisir " + x.it.name); k.onchange = () => coche([x], k.checked);
       const inList = prefs.liste[x.it.id], best = !x.p || x.miss ? null : x.c < x.p ? el("span", { className: "gain plus", textContent: "Crafter : −" + kamas(x.p - x.c) }) : el("span", { className: "gain zero", textContent: x.c > x.p ? "Acheter : −" + kamas(x.c - x.p) : "Pareil" });
       return el("tr", { className: x.on ? "" : "off" }, el("td", {}, k), el("td", {}, el("a", { className: "who", href: "#objet-" + x.it.id }, avecFiche(icon(x.it.id, 44), EQ.m.get(x.it.id)), el("span", {}, el("div", { className: "name", textContent: (x.n > 1 ? x.n + " × " : "") + x.it.name }), el("div", { className: "sub", textContent: sub(x.it) + (inList ? ` · déjà ${inList} dans ta liste` : "") }), craftTag(x.it.id) || ""))),
-        el("td", { className: "n", textContent: x.p ? kamas(x.p) : "pas de prix" }), el("td", { className: "n", textContent: x.miss ? plur(x.miss, "prix manquant", "prix manquants") : kamas(x.c) }), el("td", { className: "n" }, best || "—"));
+        el("td", { className: "n", textContent: x.p ? env(x.ep) + kamas(x.p) : "pas de prix" }), el("td", { className: "n", textContent: x.miss ? plur(x.miss, "prix manquant", "prix manquants") : env(x.ec) + kamas(x.c) }), el("td", { className: "n" }, best || "—"));
     };
     if (!rows.length) return el("section", { className: "panel" }, el("p", { textContent: nb.size ? "Aucun des objets de ce stuff n'a de recette." : "Ajoute des objets au stuff pour voir ce qu'ils coûtent." }));
     return el("section", { className: "panel" }, el("div", { className: "ctl" }, el("label", {}, "Trier par", tri), bouton(all ? "Tout décocher" : "Tout cocher", () => coche(rows, !all)), add), el("div", { className: "bar", style: "margin:0" }, cascadeBox()),
       el("div", { className: "tblw" }, el("table", { className: "tbl" }, el("thead", {}, el("tr", {}, th(""), th("Objet"), th("Prix moyen", 1), th("Coût du craft", 1), th("Le moins cher", 1))), el("tbody", {}, ...rows.map(line)))),
-      el("div", { className: "sum" }, el("div", {}, "Tout crafter" + part(known) + " :", el("b", { textContent: kamas(sum(known, x => x.c)) })), el("div", {}, "Tout acheter" + part(priced) + " :", el("b", { textContent: kamas(sum(priced, x => x.p)) }))),
+      el("div", { className: "sum" }, el("div", {}, "Tout crafter" + part(known) + " :", el("b", { textContent: env(known.some(x => x.ec)) + kamas(sum(known, x => x.c)) })), el("div", {}, "Tout acheter" + part(priced) + " :", el("b", { textContent: env(priced.some(x => x.ep)) + kamas(sum(priced, x => x.p)) }))),
       sans.length ? el("p", { className: "sub", textContent: "Sans recette : " + sans.join(", ") }) : "");
   }
   bsMsg = ""; app.replaceChildren(el("p", { style: "margin:0 0 6px" }, el("a", { href: lu && !lu.lien ? "#stuff-publics" : "#stuff", textContent: lu && !lu.lien ? "‹ Stuffs publics" : "‹ Mes stuffs" })), el("h1", { textContent: lu ? nomStuff(lu.b) : "Mon stuff" }), box, credit());
@@ -2516,7 +2552,8 @@ addEventListener("hashchange", () => document.querySelector("dialog.bsd")?.remov
 const VMIN = 1000, VFORT = 4;
 const quant = (a, f) => a[Math.min(a.length - 1, Math.floor(a.length * f))];
 const fois = x => (x >= 10 ? num(x) : (Math.round(x * 10) / 10).toLocaleString("fr-FR")) + " fois";
-function suspects() {
+const suspects = () => reel(suspectsReels), manquants = () => reel(manquantsReels);
+function suspectsReels() {
   const ids = Object.keys(prices).map(Number).filter(id => price(id) > 0 && items.has(id)), byType = new Map(), out = [];
   for (const id of ids) { const t = items.get(id).type; byType.set(t, [...(byType.get(t) || []), id]); }
   for (const id of ids) {
@@ -2560,7 +2597,7 @@ const admTabs = () => el("div", { className: "seg", style: "margin-bottom:14px" 
 }));
 /* Prix absents, du plus utile au moins utile : plans de métier faussés, puis crafts qu'un seul prix suffit à compléter.
    Un objet marqué « pas en vente » est gardé avec la valeur -1 dans les prix validés. */
-function manquants() {
+function manquantsReels() {
   const m = new Map(), get = id => { if (!m.has(id)) m.set(id, { id, s: 0, plans: new Set(), perte: 0, seul: 0, autre: 0, vente: false }); return m.get(id); };
   for (const it of craft) {
     const trous = DATA.recettes[it.id].map(x => x[0]).filter(i => cost(i).c === null);
@@ -2666,7 +2703,7 @@ function adminView() {
     list.sort((a, b) => T[admT][1](a, b) || a.id - b.id);
     if (done.size) {   // les lignes traitées gardent leur place
       const ids = list.map(o => o.id);
-      list = [...order.filter(id => done.has(id) || ids.includes(id)), ...ids.filter(id => !order.includes(id))].map(id => { const o = by.get(id) || { id, p: price(id), s: 0, why: [] }; return done.has(id) ? { ...o, s: done.get(id).s } : o; });
+      list = [...order.filter(id => done.has(id) || ids.includes(id)), ...ids.filter(id => !order.includes(id))].map(id => { const o = by.get(id) || { id, p: releve(id), s: 0, why: [] }; return done.has(id) ? { ...o, s: done.get(id).s } : o; });
     }
     order = list.map(o => o.id);
     const grp = T[admT][2], tot = new Map(); if (grp) for (const o of list) tot.set(grp(o), (tot.get(grp(o)) || 0) + 1);
@@ -2773,7 +2810,7 @@ function homeView() {
     list.replaceChildren(...best.slice(0, limit).map(([it, c]) =>
       el("li", {}, el("a", { href: "#objet-" + it.id }, icon(it.id, 48),
         el("span", {}, el("div", { className: "name", textContent: it.name }),
-          el("div", { className: "sub", textContent: `Prix moyen ${kamas(c.sale)} · craft ${kamas(c.cost)}` })),
+          el("div", { className: "sub", textContent: `${moyLab(it.id)}${kamas(c.sale)} · craft ${env(c.ec)}${kamas(c.cost)}` })),
         badge(c)))));
     note.textContent = !loaded ? "Chargement des prix…"
       : best.length ? `Bénéfice après la taxe de ${prefs.taxe.toLocaleString("fr-FR")} %, quand tous les prix sont connus.` + (louches ? ` ${num(louches)} objets aux prix douteux sont retirés.` : "")
@@ -2781,7 +2818,8 @@ function homeView() {
     more.hidden = best.length <= limit;
     const known = Object.values(prices).filter(v => v.p > 0), last = Math.max(0, ...known.map(v => v.t));
     const f = (v, t) => el("div", {}, el("b", { textContent: v }), el("span", { textContent: t }));
-    facts.replaceChildren(f(loaded ? num(known.length) : "…", "prix relevés sur " + srvName(prefs.srv)), f(loaded ? num(best.filter(x => x[1].gain > 0).length) : "…", "crafts rentables"),
+    const nEst = nbEstim();
+    facts.replaceChildren(f(loaded ? num(known.length) : "…", "prix relevés sur " + srvName(prefs.srv) + (nEst ? ` (+ ${num(nEst)} estimés)` : "")), f(loaded ? num(best.filter(x => x[1].gain > 0).length) : "…", "crafts rentables"),
       f(last ? new Date(last).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : "—", "dernier relevé"));
     const e = ALM && almOf(today());
     alm.replaceChildren(el("h2", { textContent: "Almanax du jour" }), e
@@ -2823,7 +2861,7 @@ const liens = (...l) => el("div", { className: "acts", style: "flex-direction:ro
 function exempleListe() {
   const x = meilleurs(1)[0]; if (!x) return "";
   return el("section", { className: "panel", style: "margin-top:16px;max-width:760px" }, el("h2", { textContent: "Exemple" }), el("p", { className: "sub", textContent: `Tu ajoutes ${x[0].name}, le site te dit quoi acheter et combien ça coûte :` }),
-    el("ol", { className: "rows exl" }, ...DATA.recettes[x[0].id].map(([i, q]) => el("li", {}, el("a", { href: "#objet-" + i }, icon(i, 36), el("span", { className: "name", textContent: `${num(q)} × ${items.get(i).name}` }), el("b", { textContent: price(i) ? kamas(price(i) * q) : "—" }))))),
+    el("ol", { className: "rows exl" }, ...DATA.recettes[x[0].id].map(([i, q]) => el("li", {}, el("a", { href: "#objet-" + i }, icon(i, 36), el("span", { className: "name", textContent: `${num(q)} × ${items.get(i).name}` }), el("b", { textContent: price(i) ? env(estim(i)) + kamas(price(i) * q) : "—" }))))),
     el("div", { className: "sum" }, el("div", {}, "Achats :", el("b", { textContent: kamas(x[1].cost) })), el("div", {}, "Bénéfice :", el("b", { className: "plus", textContent: signed(x[1].gain) }))));
 }
 
@@ -3016,7 +3054,7 @@ function comparerView() {
   const sa = sorts(A, TA), sz = sorts(Z, TZ), meme = A.cl === Z.cl, noteC = el("p", { className: "sub", textContent: "Dégâts moyens d'un lancer, critiques compris." });
   const deg = meme ? [...new Set([...sa, ...sz].map(x => x.n))].map(n => { const a = sa.find(x => x.n === n), b = sz.find(x => x.n === n); return ligne([(a || b).ico(), n], a ? a.v : null, b ? b.v : null); })
     : sa.slice(0, 8).map((a, i) => { const b = sz[i]; return el("tr", {}, el("th", { scope: "row", textContent: `${i + 1}${i ? "e" : "er"} sort` }), el("td", {}, a.n, el("br"), el("b", { textContent: num(a.v) })), el("td", {}, ...(b ? [b.n, el("br"), el("b", { textContent: num(b.v) })] : ["—"])), el("td", { className: "ec " + (b ? b.v > a.v ? "haut" : b.v < a.v ? "bas" : "" : ""), textContent: b ? signed(b.v - a.v).replace(" kamas", "") || "=" : "" })); });
-  const portes = new Set(Object.values(A.eq).filter(i => Object.values(Z.eq).includes(i))), objs = b => el("div", { className: "cmpo" }, ...CASES.filter(c => EQ.m.has(b.eq[c[0]])).map(([k]) => { const o = EQ.m.get(b.eq[k]); return avecFiche(el("div", { className: portes.has(o.id) ? "commun" : "" }, eqIcon(o, 30), el("span", {}, el("b", { textContent: o.name }), el("span", { className: "sub", textContent: prixSur(o.id) ? kamas(prixSur(o.id)) : "prix inconnu" })), ouMini(o.id)), o); }));
+  const portes = new Set(Object.values(A.eq).filter(i => Object.values(Z.eq).includes(i))), objs = b => el("div", { className: "cmpo" }, ...CASES.filter(c => EQ.m.has(b.eq[c[0]])).map(([k]) => { const o = EQ.m.get(b.eq[k]); return avecFiche(el("div", { className: portes.has(o.id) ? "commun" : "" }, eqIcon(o, 30), el("span", {}, el("b", { textContent: o.name }), el("span", { className: "sub", textContent: prixSur(o.id) ? env(estim(o.id)) + kamas(prixSur(o.id)) : "prix inconnu" })), ouMini(o.id)), o); }));
   const tete = (k, n) => { const b = tous.get(cmpS[k]); return el("div", { className: "panel" }, el("label", { className: "champ" }, "Stuff " + n, sel(k)), el("div", { className: "tete", style: "justify-content:flex-start;margin-top:12px" }, clIcon(b.cl, 40), el("span", {}, el("b", { textContent: `${SORTS.get(b.cl).n} niveau ${b.lv}` }), el("span", { className: "sub", style: "display:block", textContent: coutTxt(b) }))), objs(b)); };
   zone.replaceChildren(el("div", { className: "cmp2" }, tete("a", 1), tete("b", 2)), portes.size ? el("p", { className: "sub", style: "margin:8px 0 0", textContent: `${plur(portes.size, "objet en commun", "objets en commun")}, en grisé.` }) : "",
     el("div", { className: "cmp2", style: "margin-top:16px;align-items:start" }, table("Caractéristiques", [...stats.map(car), ca.s && cz.s ? ligne("Prix connu, en kamas", ca.s, cz.s, "", -1, ca.x || cz.x) : ""].filter(Boolean)),
@@ -3195,13 +3233,13 @@ function tableBesoins(l, fill, fab) {
   return el("div", { className: "tblw" }, el("table", { className: "tbl dispo" },
     el("thead", {}, el("tr", {}, el("th", { textContent: fab ? "Objet" : "Ressource" }), el("th", { className: "n", textContent: "Besoin" }), el("th", { textContent: "J'en ai déjà" }), el("th", { className: "n", textContent: fab ? "À fabriquer" : "À acheter" }), fab ? null : el("th", { className: "n", textContent: "Prix" }))),
     el("tbody", {}, ...tri.map(([id, e]) => {
-      const p = cost(id).c, r = e.n - e.pris, ok = fini(e), i = el("input", { type: "number", min: 0, className: "qty", id: "dispo-" + id, value: prefs.dispo?.[id] || "", placeholder: "0" }); i.setAttribute("aria-label", "J'en ai déjà : " + nom(id));
+      const { c: p, e: ap } = cost(id), r = e.n - e.pris, ok = fini(e), i = el("input", { type: "number", min: 0, className: "qty", id: "dispo-" + id, value: prefs.dispo?.[id] || "", placeholder: "0" }); i.setAttribute("aria-label", "J'en ai déjà : " + nom(id));
       i.onchange = () => { setDispo(id, Math.max(0, +i.value || 0)); refaire(); };
       const b = el("input", { type: "checkbox", checked: ok, id: "tout-" + id }); b.setAttribute("aria-label", `Rayer ${nom(id)}`);
       b.onchange = () => { if (b.checked) { avantRaye.set(id, prefs.dispo?.[id] || 0); setDispo(id, e.n); } else { const a = avantRaye.get(id) || 0; setDispo(id, a < e.n ? a : 0); } refaire(); };
       return el("tr", { className: ok ? "fini" : "" }, el("td", {}, el("div", { className: "raye" }, el("label", { title: ok ? "Remettre dans la liste" : "Rayer de la liste" }, b), el("a", { className: "who", href: "#objet-" + id, title: "Voir la fiche" }, icon(id, 36), el("span", { className: "name", textContent: nom(id) })))),
         el("td", { className: "n", textContent: num(e.n) }), el("td", {}, el("div", { className: "dispo2" }, i)), el("td", { className: "n" }, ok ? el("span", { className: "sub", textContent: "Rien" }) : el("b", { textContent: num(r) })),
-        fab ? null : el("td", { className: "n" }, ok ? "—" : p === null ? "prix manquant" : kamas(p * r), ok || p === null || r === 1 ? null : el("div", { className: "sub", textContent: kamas(p) + " l'unité" })));
+        fab ? null : el("td", { className: "n" }, ok ? "—" : p === null ? "prix manquant" : env(ap) + kamas(p * r), ok || p === null || r === 1 ? null : el("div", { className: "sub", textContent: kamas(p) + " l'unité" })));
     }))));
 }
 
@@ -3837,7 +3875,7 @@ function itemView(id) {
   refresh = () => {
     for (const i of ings) {
       const r = cost(i.ing);
-      i.total.textContent = r.c === null ? "Prix manquant" : kamas(r.c * i.q);
+      i.total.textContent = r.c === null ? "Prix manquant" : env(r.e) + kamas(r.c * i.q);
       i.hint.textContent = hintFor(i.ing); i.hint.hidden = !i.hint.textContent;
     }
     updFields([id, ...rec.map(r => r[0])]);
@@ -3848,11 +3886,11 @@ function itemView(id) {
     const hint = !c.sale && c.missing ? `Il manque le prix de vente et ${c.missing} prix d'ingrédient.`
       : !c.sale ? "Il manque le prix de vente." : c.missing ? `Il manque ${c.missing} prix d'ingrédient.`
       : `${num(Math.round(c.pct * 10) / 10)} % par rapport au coût du craft`;
-    diff.replaceChildren(el("div", { textContent: head }), el("strong", { textContent: c.complete ? signed(c.gain) : "Prix incomplets" }),
-      el("div", { textContent: hint }), c.douteux ? el("p", { className: "alx", textContent: `⚠ Prix douteux : ${ecartText(c)}. Un des prix est sans doute faux, vérifie en jeu avant de crafter.` }) : "",
-      el("dl", {}, row("Vente :", kamas(c.sale)), row(`Taxe HDV (${num(prefs.taxe)} %) :`, "−" + kamas(c.tax)),
-        row(c.missing ? "Coût connu :" : "Coût du craft :", kamas(c.cost)),
-        full && !full.m && (c.missing || full.c < c.cost - 0.5) ? row("Cascade avec tous les niveaux :", kamas(full.c)) : null));
+    diff.replaceChildren(el("div", { textContent: head }), el("strong", { textContent: c.complete ? env(c.est) + signed(c.gain) : "Prix incomplets" }),
+      el("div", { textContent: hint }), c.est ? el("p", { className: "estx", textContent: "≈ Estimation : " + [c.es ? "l'objet" : "", c.ec ? (c.ec > 1 ? c.ec + " ingrédients" : "1 ingrédient") : ""].filter(Boolean).join(" et ") + (c.es && c.ec || c.ec > 1 ? " n'ont" : " n'a") + ` pas de prix relevé sur ${srvName(prefs.srv)}. La moyenne des serveurs du même type est utilisée.` }) : "", c.douteux ? el("p", { className: "alx", textContent: `⚠ Prix douteux : ${ecartText(c)}. Un des prix est sans doute faux, vérifie en jeu avant de crafter.` }) : "",
+      el("dl", {}, row("Vente :", env(c.es) + kamas(c.sale)), row(`Taxe HDV (${num(prefs.taxe)} %) :`, "−" + kamas(c.tax)),
+        row(c.missing ? "Coût connu :" : "Coût du craft :", env(c.ec) + kamas(c.cost)),
+        full && !full.m && (c.missing || full.c < c.cost - 0.5) ? row("Cascade avec tous les niveaux :", env(full.e) + kamas(full.c)) : null));
   };
   refresh();
 }
@@ -3885,21 +3923,21 @@ function listView() {
     const offr = offrDays(), offrCost = offr.reduce((s, [, e]) => s + (cost(e[1]).c || 0) * e[2], 0);
     if (!ids.length && !offr.length) { box.replaceChildren(el("p", { textContent: "Ta liste est vide. Ajoute un craft depuis sa fiche, un plan de métier, ou les offrandes du mois depuis l'Almanax." }), liens(["Choisir un craft", "#recherche", 1], ["Plan de métier", "#metiers"], ["Offrandes de l'Almanax", "#almanax"]), exempleListe()); return; }
     const needs = besoins(), base = [...needs].filter(([, e]) => !e.fab), fab = [...needs].filter(([, e]) => e.fab);
-    let buyTotal = 0, unknown = 0, sales = 0, taxes = 0;
+    let buyTotal = 0, unknown = 0, sales = 0, taxes = 0, eVente = false, eNet = false, eAchat = false;
     const own = ids.map(id => {
       const q = el("input", { type: "number", min: 1, className: "qty", value: prefs.liste[id] });
       q.setAttribute("aria-label", "Nombre à crafter : " + items.get(id).name);
       q.onchange = () => { setQty(id, Math.max(1, Math.floor(+q.value || 1))); fill(); };
       const c = calc(id), n = prefs.liste[id];
-      sales += c.sale * n; taxes += c.tax * n;
+      sales += c.sale * n; taxes += c.tax * n; eVente ||= c.es; eNet ||= c.est;
       return el("tr", {}, el("td", {}, el("a", { className: "who", href: "#objet-" + id }, icon(id, 40), el("span", { className: "name", textContent: items.get(id).name }))),
-        el("td", { className: "n" }, q), el("td", { className: "n" }, c.sale ? kamas(c.sale * n) : "—"),
+        el("td", { className: "n" }, q), el("td", { className: "n" }, c.sale ? env(c.es) + kamas(c.sale * n) : "—"),
         el("td", { className: "n" }, badge(c) || "—"),
         el("td", { className: "n" }, el("button", { type: "button", textContent: "Retirer", onclick: () => { setQty(id, 0); fill(); } })));
     });
     /* le bénéfice compte ce qu'on a déjà à son prix : ces ressources pourraient être vendues */
     let valeur = 0; for (const [id, n] of listNeeds()) valeur += (cost(id).c || 0) * n;
-    for (const [id, n] of aAcheter(needs)) { const p = cost(id).c; if (p === null) unknown++; else buyTotal += p * n; }
+    for (const [id, n] of aAcheter(needs)) { const { c: p, e } = cost(id); if (p === null) unknown++; else buyTotal += p * n; eAchat ||= e; }
     const deja = valeur - buyTotal, net = sales - taxes - (valeur - offrCost), carteL = el("span");
     loadRc().then(() => { if (aAcheter(needs).some(([id]) => RC.r[id])) carteL.replaceChildren(el("a", { href: "#carte-liste", className: "btn arb", textContent: "Voir où récolter sur la carte" })); }).catch(() => {});
     box.replaceChildren(
@@ -3911,11 +3949,11 @@ function listView() {
         base.length ? tableBesoins(base, fill, false) : el("p", { textContent: "Rien à acheter." }),
         fab.length ? el("div", {}, el("h2", { style: "margin-top:22px", textContent: "À fabriquer en chemin" }), el("p", { className: "sub", textContent: "Si tu en as déjà, leurs ingrédients sont retirés aussi." }), tableBesoins(fab, fill, true)) : null,
         el("div", { className: "sum" },
-          el("div", {}, "Reste à acheter :", el("b", { textContent: kamas(buyTotal) })), deja > 0 ? el("div", {}, "Tu as déjà pour :", el("b", { textContent: kamas(deja) })) : null,
+          el("div", {}, "Reste à acheter :", el("b", { textContent: env(eAchat) + kamas(buyTotal) })), deja > 0 ? el("div", {}, "Tu as déjà pour :", el("b", { textContent: kamas(deja) })) : null,
           offr.length ? el("div", {}, "Dont offrandes Almanax :", el("b", { textContent: kamas(offrCost) })) : null,
-          el("div", { hidden: !ids.length }, "Ventes prévues :", el("b", { textContent: kamas(sales) })),
+          el("div", { hidden: !ids.length }, "Ventes prévues :", el("b", { textContent: env(eVente) + kamas(sales) })),
           el("div", { hidden: !ids.length }, "Taxes HDV :", el("b", { textContent: "−" + kamas(taxes) })),
-          el("div", { hidden: !ids.length }, "Bénéfice net des crafts :", el("b", { className: tone(net), textContent: signed(net) }))),
+          el("div", { hidden: !ids.length }, "Bénéfice net des crafts :", el("b", { className: tone(net), textContent: env(eNet) + signed(net) }))),
         unknown ? el("p", { className: "old", textContent: `${unknown} prix manquants : le total est incomplet. ` }, admin && el("a", { href: "#saisie", onclick: () => { quickScope = "liste"; }, textContent: "Les compléter" })) : null));
   };
   app.replaceChildren(el("h1", { textContent: "Liste de courses" }), el("div", { className: "bar", style: "margin-top:12px" }, cascadeBox(), copy, clear), box, credit());
@@ -3946,11 +3984,11 @@ function almView() {
       const oc = offerCost(e), net = oc === null ? null : e[5] - oc;
       card.replaceChildren(el("div", { className: "sub", textContent: longDate(almDate) }), el("h2", { textContent: "Offrande à " + e[0] }),
         el("div", { className: "offer" }, items.has(e[1]) ? icon(e[1], 128) : null, el("div", {}, el("div", { className: "name", textContent: `${e[2]} × ${e[8]}` }),
-          el("div", { className: "sub", textContent: oc === null ? "Prix de l'offrande manquant" : "Coût de l'offrande : " + kamas(oc) }))),
+          el("div", { className: "sub", textContent: oc === null ? "Prix de l'offrande manquant" : "Coût de l'offrande : " + env(cost(e[1]).e) + kamas(oc) }))),
         items.has(e[1]) ? priceField(e[1], "Prix à l'unité de " + e[8]) : null,
         el("p", {}, el("b", { textContent: e[3] + " : " }), e[4]),
         el("div", { className: "sum" }, el("div", {}, "Kamas reçus :", el("b", { textContent: kamas(e[5]) })), el("div", {}, "Niveau optimal :", el("b", { textContent: String(e[7]) })),
-          net === null ? null : el("div", {}, "Kamas reçus − coût :", el("b", { className: tone(net), textContent: signed(net) }))));
+          net === null ? null : el("div", {}, "Kamas reçus − coût :", el("b", { className: tone(net), textContent: env(cost(e[1]).e) + signed(net) }))));
       card.append(almActions(almDate, fill));
     }
     const rows = [1, 2, 3, 4, 5, 6, 7].map(n => shift(almDate, n)).map(d => {
@@ -3959,7 +3997,7 @@ function almView() {
         x ? icon(x[1], 52) : "",
         el("span", {}, el("div", { className: "sub", textContent: longDate(d).replace(/ \d{4}$/, "") }),
           el("div", { className: "name", textContent: x ? `${x[2]} × ${x[8]}` : "Pas de donnée" }), x ? el("div", { className: "sub", textContent: x[3] }) : null),
-        el("span", { className: "sub", textContent: oc === null ? "" : kamas(oc) })));
+        el("span", { className: "sub", textContent: oc === null ? "" : env(x && cost(x[1]).e) + kamas(oc) })));
     });
     next.replaceChildren(el("h2", { textContent: "Les 7 jours suivants" }), el("ol", { className: "rows" }, ...rows));
   }
@@ -3971,9 +4009,9 @@ function almView() {
 /* ---------- saisie rapide (manuelle) ---------- */
 let quickScope = "ing";
 function scopeIds(scope) {
-  const need = id => !price(id) || stale(id);
-  if (scope === "ing") return [...usage.keys()].filter(id => !price(id)).sort((a, b) => usage.get(b) - usage.get(a));
-  if (scope === "vente") return craft.filter(it => !price(it.id)).sort((a, b) => a.level - b.level).map(i => i.id);
+  const need = id => !releve(id) || stale(id);   // une estimation reste un prix à relever
+  if (scope === "ing") return [...usage.keys()].filter(id => !releve(id)).sort((a, b) => usage.get(b) - usage.get(a));
+  if (scope === "vente") return craft.filter(it => !releve(it.id)).sort((a, b) => a.level - b.level).map(i => i.id);
   if (scope === "perime") return Object.keys(prices).map(Number).filter(stale).sort((a, b) => prices[a].t - prices[b].t);
   if (scope === "verrou") return lockedIds().filter(id => items.has(id));
   const roots = scope === "fav" ? prefs.fav : Object.keys(prefs.liste).map(Number), set = new Set();
@@ -4023,7 +4061,7 @@ function quickView() {
       el("div", { className: "prog" }, Object.assign(el("i"), { style: `width:${pos / queue.length * 100}%` })),
       icon(id, 96), el("h2", { textContent: it.name }),
       el("div", { className: "sub", textContent: `${DATA.types[it.type]} · niv. ${it.level}` + (u ? ` · utilisé dans ${u} recette${u > 1 ? "s" : ""}` : "") }),
-      el("div", { className: "sub" + (stale(id) ? " old" : ""), textContent: price(id) ? `Prix actuel : ${kamas(price(id))} · ${ageText(id)}` : "Prix jamais renseigné" }),
+      el("div", { className: "sub" + (stale(id) ? " old" : ""), textContent: releve(id) ? `Prix actuel : ${kamas(releve(id))} · ${ageText(id)}` : "Prix jamais renseigné" + (estim(id) ? ` (${ageText(id).replace("Estimé", "estimé")}, ${kamas(price(id))})` : "") }),
       input, err, lockBox(id),
       el("div", { className: "btns" }, el("button", { type: "button", textContent: "Précédent", disabled: pos === 0, onclick: () => { pos--; draw(); } }), copyName,
         el("button", { type: "button", textContent: "Passer", onclick: next }), el("button", { className: "main", type: "button", textContent: "Enregistrer et suivant", onclick: save })),
@@ -4086,7 +4124,7 @@ async function doRead() {
     const st = { applied: 0, same: 0, locked: 0, unsure: 0, unknown: 0, noprice: 0 };
     for (const r of res.rows) {
       if (!r.id) { st.unknown++; continue; }
-      const old = price(r.id), e = { id: r.id, old, t: Date.now() };
+      const old = releve(r.id), e = { id: r.id, old, t: Date.now() };
       if (r.uncertain) { journal.unshift({ ...e, status: "unsure", alt: r.alt }); st.unsure++; continue; }
       if (r.price === null) { st.noprice++; continue; }
       if (isLocked(r.id)) { journal.unshift({ ...e, status: "locked", read: r.price }); st.locked++; continue; }
@@ -4160,7 +4198,7 @@ function lectureView() {
     lock.replaceChildren(el("h2", { textContent: `Prix verrouillés (${locked.length})` }),
       el("p", { className: "sub", textContent: "La lecture d'écran ne change pas ces prix tant que tu ne les déverrouilles pas." }),
       locked.length ? el("div", { className: "tblw" }, el("table", { className: "tbl" }, el("tbody", {}, ...locked.map(id => el("tr", {}, el("td", {}, who(id)),
-        el("td", { className: "n", textContent: price(id) ? kamas(price(id)) : "0 kamas" }), el("td", { className: "n" }, el("button", { type: "button", textContent: "Déverrouiller", onclick: () => setLock(id, false) }))))))) : null);
+        el("td", { className: "n", textContent: kamas(releve(id)) }), el("td", { className: "n" }, el("button", { type: "button", textContent: "Déverrouiller", onclick: () => setLock(id, false) }))))))) : null);
   };
   app.replaceChildren(el("h1", { textContent: "Saisie rapide" }), quickTabs("lecture"), el("div", { className: "read" }, share, res, lock), credit());
   refresh = () => drawL(); drawL();
@@ -4408,7 +4446,7 @@ function setView() {
   refresh = () => {};
 }
 
-const credit = () => el("footer", { textContent: `Données du jeu ${DATA.jeu} (Dofus Unity) via dofusdude, métiers et icônes via DofusDB. Application de fan, non affiliée à Ankama. Images et noms © Ankama. ` }, el("a", { href: "confidentialite.html", textContent: "Confidentialité" }));
+const credit = () => el("footer", {}, el("span", { className: "moyl", textContent: moyLegende() }), `Données du jeu ${DATA.jeu} (Dofus Unity) via dofusdude, métiers et icônes via DofusDB. Application de fan, non affiliée à Ankama. Images et noms © Ankama. `, el("a", { href: "confidentialite.html", textContent: "Confidentialité" }));
 
 /* ---------- navigation ---------- */
 let refresh = () => {};
